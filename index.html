@@ -9,6 +9,10 @@
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Firebase Compat SDKs (CDN - works seamlessly on GitHub Pages without build tools) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script>
     tailwind.config = {
@@ -324,7 +328,22 @@
 
     // --- MAIN APP COMPONENT ---
     function App() {
-      // Persistent State
+      // --- FIREBASE CONFIG & SYNC STATE ---
+      // You can paste your Firebase Config directly here OR use the in-app "Firebase Setup" modal.
+      const [fbConfig, setFbConfig] = useState(() => {
+        try {
+          const saved = localStorage.getItem('slrc_firebase_config_v1');
+          return saved ? JSON.parse(saved) : null;
+        } catch {
+          return null;
+        }
+      });
+      const [dbRef, setDbRef] = useState(null);
+      const [syncStatus, setSyncStatus] = useState('offline'); // 'offline' | 'connecting' | 'synced' | 'error'
+      const [syncError, setSyncError] = useState('');
+      const [fbModalOpen, setFbModalOpen] = useState(false);
+
+      // Persistent State (falls back to localStorage when Firebase is not configured)
       const [tasks, setTasks] = useState(() => {
         const saved = localStorage.getItem('slrc_tasks_v1');
         return saved ? JSON.parse(saved) : INITIAL_TASKS;
@@ -353,10 +372,92 @@
       const [waModalTask, setWaModalTask] = useState(null);
       const [toast, setToast] = useState(null);
 
-      // Save to localStorage
-      useEffect(() => { localStorage.setItem('slrc_tasks_v1', JSON.stringify(tasks)); }, [tasks]);
-      useEffect(() => { localStorage.setItem('slrc_team_v1', JSON.stringify(team)); }, [team]);
-      useEffect(() => { localStorage.setItem('slrc_walogs_v1', JSON.stringify(waLogs)); }, [waLogs]);
+      // Save local fallback only when not synced to Firebase
+      useEffect(() => { if (!dbRef) localStorage.setItem('slrc_tasks_v1', JSON.stringify(tasks)); }, [tasks, dbRef]);
+      useEffect(() => { if (!dbRef) localStorage.setItem('slrc_team_v1', JSON.stringify(team)); }, [team, dbRef]);
+      useEffect(() => { if (!dbRef) localStorage.setItem('slrc_walogs_v1', JSON.stringify(waLogs)); }, [waLogs, dbRef]);
+
+      // Initialize Firebase & Real-Time Firestore Listeners
+      useEffect(() => {
+        if (!fbConfig || !fbConfig.apiKey || !fbConfig.projectId) {
+          setDbRef(null);
+          setSyncStatus('offline');
+          return;
+        }
+        let unsubTasks = null;
+        let unsubTeam = null;
+        let unsubWa = null;
+
+        try {
+          setSyncStatus('connecting');
+          setSyncError('');
+          const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(fbConfig);
+          const db = firebase.firestore();
+          const auth = firebase.auth();
+
+          // Anonymous sign-in (works if Anonymous Auth is enabled; continues gracefully if rules are open)
+          auth.signInAnonymously().catch((err) => {
+            console.warn('Anonymous auth skipped/failed:', err.message);
+          });
+
+          setDbRef(db);
+
+          unsubTasks = db.collection('tasks').onSnapshot(
+            (snap) => {
+              const items = snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+              setTasks(items);
+              setSyncStatus('synced');
+            },
+            (err) => {
+              console.error('Tasks listener error:', err);
+              setSyncStatus('error');
+              setSyncError(err.message);
+            }
+          );
+
+          unsubTeam = db.collection('team').onSnapshot(
+            (snap) => {
+              const items = snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+              if (items.length > 0) setTeam(items);
+            },
+            (err) => console.warn('Team listener error:', err)
+          );
+
+          unsubWa = db.collection('whatsapp_logs').onSnapshot(
+            (snap) => {
+              const items = snap.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+              setWaLogs(items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+            },
+            (err) => console.warn('WA logs listener error:', err)
+          );
+        } catch (err) {
+          console.error('Firebase init error:', err);
+          setSyncStatus('error');
+          setSyncError(err.message);
+          setDbRef(null);
+        }
+
+        return () => {
+          if (unsubTasks) unsubTasks();
+          if (unsubTeam) unsubTeam();
+          if (unsubWa) unsubWa();
+        };
+      }, [fbConfig]);
+
+      // Push pre-loaded SLRC seed data to Firestore in one click
+      const handleSeedFirestore = async () => {
+        if (!dbRef) return;
+        try {
+          const batch = dbRef.batch();
+          INITIAL_TASKS.forEach(t => batch.set(dbRef.collection('tasks').doc(t.id), t));
+          INITIAL_TEAM.forEach(m => batch.set(dbRef.collection('team').doc(m.id), m));
+          INITIAL_WA_LOGS.forEach(w => batch.set(dbRef.collection('whatsapp_logs').doc(w.id), { ...w, createdAt: Date.now() }));
+          await batch.commit();
+          showToast('SLRC sample tasks, team & logs pushed to Firebase!');
+        } catch (err) {
+          showToast('Seed failed: ' + err.message, 'error');
+        }
+      };
 
       const perms = ROLE_PERMISSIONS[activeRole];
 
@@ -409,57 +510,114 @@
       }, [tasks]);
 
       // Actions
-      const handleSaveTask = (taskData) => {
+      const handleSaveTask = async (taskData) => {
         if (editingTask) {
-          setTasks(prev => prev.map(t => t.id === editingTask.id ? { ...t, ...taskData } : t));
-          showToast('Task updated successfully');
+          if (dbRef) {
+            try {
+              await dbRef.collection('tasks').doc(editingTask.id).set({ ...editingTask, ...taskData }, { merge: true });
+              showToast('Task synced to Firebase');
+            } catch (err) {
+              showToast('Sync error: ' + err.message, 'error');
+            }
+          } else {
+            setTasks(prev => prev.map(t => t.id === editingTask.id ? { ...t, ...taskData } : t));
+            showToast('Task updated locally');
+          }
         } else {
+          const id = 't' + Date.now();
           const newTask = {
             ...taskData,
-            id: 't' + Date.now(),
+            id,
             checklist: taskData.checklist || []
           };
-          setTasks(prev => [newTask, ...prev]);
-          showToast('New task assigned & saved');
+          if (dbRef) {
+            try {
+              await dbRef.collection('tasks').doc(id).set(newTask);
+              showToast('New task saved & synced live!');
+            } catch (err) {
+              showToast('Sync error: ' + err.message, 'error');
+            }
+          } else {
+            setTasks(prev => [newTask, ...prev]);
+            showToast('New task saved locally');
+          }
         }
         setTaskModalOpen(false);
         setEditingTask(null);
       };
 
-      const handleDeleteTask = (id) => {
+      const handleDeleteTask = async (id) => {
         if (!perms.canDelete) return;
-        setTasks(prev => prev.filter(t => t.id !== id));
+        if (dbRef) {
+          try {
+            await dbRef.collection('tasks').doc(id).delete();
+            showToast('Task deleted from Firebase', 'info');
+          } catch (err) {
+            showToast('Delete failed: ' + err.message, 'error');
+          }
+        } else {
+          setTasks(prev => prev.filter(t => t.id !== id));
+          showToast('Task deleted from schedule', 'info');
+        }
         if (detailTask?.id === id) setDetailTask(null);
-        showToast('Task deleted from schedule', 'info');
       };
 
-      const handleStatusChange = (id, newStatus) => {
+      const handleStatusChange = async (id, newStatus) => {
         if (newStatus === 'Completed' && !perms.canApprove) {
           showToast('Staff can move tasks up to "In Review". Admin approval required to mark Completed.', 'error');
           return;
         }
-        setTasks(prev => prev.map(t => t.id === id ? { ...t, status: newStatus } : t));
+        if (dbRef) {
+          try {
+            await dbRef.collection('tasks').doc(id).update({ status: newStatus });
+            showToast(`Status synced: ${newStatus}`);
+          } catch (err) {
+            showToast('Status update failed: ' + err.message, 'error');
+          }
+        } else {
+          setTasks(prev => prev.map(t => t.id === id ? { ...t, status: newStatus } : t));
+          showToast(`Status updated to ${newStatus}`);
+        }
         if (detailTask?.id === id) setDetailTask(prev => ({ ...prev, status: newStatus }));
-        showToast(`Status updated to ${newStatus}`);
       };
 
-      const handleToggleChecklist = (taskId, itemId) => {
-        setTasks(prev => prev.map(t => {
-          if (t.id !== taskId) return t;
-          const updated = (t.checklist || []).map(c => c.id === itemId ? { ...c, done: !c.done } : c);
-          if (detailTask?.id === taskId) setDetailTask({ ...t, checklist: updated });
-          return { ...t, checklist: updated };
-        }));
+      const handleToggleChecklist = async (taskId, itemId) => {
+        const target = tasks.find(t => t.id === taskId);
+        if (!target) return;
+        const updated = (target.checklist || []).map(c => c.id === itemId ? { ...c, done: !c.done } : c);
+        if (dbRef) {
+          try {
+            await dbRef.collection('tasks').doc(taskId).update({ checklist: updated });
+          } catch (err) {
+            showToast('Checklist sync failed: ' + err.message, 'error');
+          }
+        } else {
+          setTasks(prev => prev.map(t => t.id === taskId ? { ...t, checklist: updated } : t));
+        }
+        if (detailTask?.id === taskId) setDetailTask({ ...target, checklist: updated });
       };
 
-      const handleAddTeamMember = (member) => {
-        setTeam(prev => [...prev, { ...member, id: 'u' + Date.now() }]);
-        showToast(`${member.name} added to Digital Media Team`);
+      const handleAddTeamMember = async (member) => {
+        const id = 'u' + Date.now();
+        const newMem = { ...member, id };
+        if (dbRef) {
+          try {
+            await dbRef.collection('team').doc(id).set(newMem);
+            showToast(`${member.name} synced to Firebase Team`);
+          } catch (err) {
+            showToast('Team sync failed: ' + err.message, 'error');
+          }
+        } else {
+          setTeam(prev => [...prev, newMem]);
+          showToast(`${member.name} added to Digital Media Team`);
+        }
       };
 
-      const handleLogWhatsApp = (task, recipient, templateName) => {
+      const handleLogWhatsApp = async (task, recipient, templateName) => {
+        const id = 'wa' + Date.now();
         const log = {
-          id: 'wa' + Date.now(),
+          id,
+          createdAt: Date.now(),
           timestamp: new Date().toLocaleString('en-LK', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true }),
           taskId: task.id,
           taskTitle: task.title,
@@ -468,8 +626,17 @@
           template: templateName,
           sentBy: `${activeRole === 'Super Admin' ? 'Kasun Perera' : activeRole === 'Programme Admin' ? 'Nadeesha Silva' : 'Staff Member'} (${activeRole})`
         };
-        setWaLogs(prev => [log, ...prev]);
-        showToast(`WhatsApp notification logged for ${recipient.name}`);
+        if (dbRef) {
+          try {
+            await dbRef.collection('whatsapp_logs').doc(id).set(log);
+            showToast(`WhatsApp alert logged to Firebase for ${recipient.name}`);
+          } catch (err) {
+            showToast('Log sync failed: ' + err.message, 'error');
+          }
+        } else {
+          setWaLogs(prev => [log, ...prev]);
+          showToast(`WhatsApp notification logged for ${recipient.name}`);
+        }
       };
 
       const handleResetDemo = () => {
@@ -479,7 +646,7 @@
         setTasks(INITIAL_TASKS);
         setTeam(INITIAL_TEAM);
         setWaLogs(INITIAL_WA_LOGS);
-        showToast('Demo broadcast data restored');
+        showToast('Demo broadcast data restored locally');
       };
 
       return (
@@ -582,6 +749,37 @@
 
                 {/* Role Switcher & Create Button */}
                 <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+                  {/* Live Sync Status Button */}
+                  <button
+                    onClick={() => setFbModalOpen(true)}
+                    title="Configure Firebase Cloud Sync"
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                      syncStatus === 'synced'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                        : syncStatus === 'connecting'
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : syncStatus === 'error'
+                        ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                        : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${
+                      syncStatus === 'synced' ? 'bg-emerald-500 animate-pulse' :
+                      syncStatus === 'connecting' ? 'bg-amber-500 animate-pulse' :
+                      syncStatus === 'error' ? 'bg-red-500' : 'bg-slate-400'
+                    }`} />
+                    {syncStatus === 'synced' ? 'Live Synced' : syncStatus === 'connecting' ? 'Connecting...' : syncStatus === 'error' ? 'Sync Error' : 'Local Mode (Setup)'}
+                  </button>
+
+                  {syncStatus === 'synced' && tasks.length === 0 && perms.canCreate && (
+                    <button
+                      onClick={handleSeedFirestore}
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-sm transition"
+                    >
+                      Seed Sample Data
+                    </button>
+                  )}
+
                   <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
                     <span className="text-[10px] font-bold uppercase text-slate-500 px-2 hidden md:inline">Role:</span>
                     {['Super Admin', 'Programme Admin', 'Staff'].map(role => (
@@ -965,6 +1163,30 @@
               senderRole={activeRole}
               onClose={() => setWaModalTask(null)}
               onLogSend={(templateName) => handleLogWhatsApp(waModalTask, getMember(waModalTask.assigneeId), templateName)}
+            />
+          )}
+
+          {fbModalOpen && (
+            <FirebaseConfigModal
+              config={fbConfig}
+              syncStatus={syncStatus}
+              syncError={syncError}
+              onClose={() => setFbModalOpen(false)}
+              onSave={(cfg) => {
+                if (cfg) {
+                  localStorage.setItem('slrc_firebase_config_v1', JSON.stringify(cfg));
+                  setFbConfig(cfg);
+                  showToast('Firebase config saved! Connecting...');
+                } else {
+                  localStorage.removeItem('slrc_firebase_config_v1');
+                  setFbConfig(null);
+                  setDbRef(null);
+                  setSyncStatus('offline');
+                  showToast('Switched back to Local Mode', 'info');
+                }
+                setFbModalOpen(false);
+              }}
+              onSeed={handleSeedFirestore}
             />
           )}
 
@@ -1355,6 +1577,83 @@
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      );
+    }
+
+    // --- FIREBASE SETUP MODAL ---
+    function FirebaseConfigModal({ config, syncStatus, syncError, onClose, onSave, onSeed }) {
+      const [rawJson, setRawJson] = useState(
+        config ? JSON.stringify(config, null, 2) : `{\n  "apiKey": "",\n  "authDomain": "",\n  "projectId": "",\n  "storageBucket": "",\n  "messagingSenderId": "",\n  "appId": ""\n}`
+      );
+      const [err, setErr] = useState('');
+
+      const handleConnect = (e) => {
+        e.preventDefault();
+        try {
+          const parsed = JSON.parse(rawJson);
+          if (!parsed.apiKey || !parsed.projectId) {
+            setErr('Both apiKey and projectId are required.');
+            return;
+          }
+          onSave(parsed);
+        } catch (ex) {
+          setErr('Invalid JSON format. Copy the exact object from Firebase Project Settings.');
+        }
+      };
+
+      return (
+        <div className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold">Firebase Firestore Cloud Sync</h3>
+                <p className="text-[11px] text-slate-400">Real-time sync across all team devices on GitHub Pages</p>
+              </div>
+              <button onClick={onClose} className="text-slate-400 hover:text-white"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleConnect} className="p-5 space-y-4">
+              <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed">
+                <strong className="text-slate-900">Status:</strong>{' '}
+                <span className={syncStatus === 'synced' ? 'text-emerald-600 font-bold' : syncStatus === 'error' ? 'text-red-600 font-bold' : 'text-slate-500 font-bold'}>
+                  {syncStatus === 'synced' ? 'Live Synced to Firestore' : syncStatus === 'error' ? 'Error' : 'Local Mode (Not Connected)'}
+                </span>
+                {syncError && <p className="text-red-600 mt-1">{syncError}</p>}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Paste firebaseConfig JSON</label>
+                <textarea
+                  rows="8"
+                  value={rawJson}
+                  onChange={e => { setRawJson(e.target.value); setErr(''); }}
+                  className="w-full p-3 text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {err && <p className="text-xs text-red-600 font-medium mt-1">{err}</p>}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <div className="flex gap-2">
+                  {config && (
+                    <button type="button" onClick={() => onSave(null)} className="px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-lg">
+                      Disconnect
+                    </button>
+                  )}
+                  {syncStatus === 'synced' && (
+                    <button type="button" onClick={onSeed} className="px-3 py-2 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg">
+                      Seed SLRC Data
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+                  <button type="submit" className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm">
+                    Save & Connect
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
         </div>
       );
