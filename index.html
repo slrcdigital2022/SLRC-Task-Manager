@@ -4,56 +4,45 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SLRC Digital Media Task Manager</title>
-
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            whatsapp: '#25D366',
-            'whatsapp-dark': '#128C7E',
-          },
-          fontFamily: {
-            sans: ['Inter', 'system-ui', 'sans-serif'],
-          }
-        }
-      }
-    };
-  </script>
-
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-  <!-- React 18 & Babel Standalone -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- React 18 & Babel -->
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-
-  <!-- Firebase Compat SDKs (Optional Cloud Sync) -->
+  <!-- Firebase Compat SDKs (optional live sync) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-
   <style>
-    body { font-family: 'Inter', system-ui, sans-serif; background-color: #f1f5f9; }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    body { font-family: 'Inter', sans-serif; }
+    .line-clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   </style>
 </head>
-<body class="text-slate-800 antialiased">
+<body class="bg-slate-100 text-slate-900 min-h-screen">
   <div id="root"></div>
 
   <script type="text/babel">
     const { useState, useEffect, useMemo } = React;
 
-    // --- CONSTANTS ---
-    const BROADCAST_CHANNELS = ['Rupavahini', 'Nethra TV', 'Channel EYE'];
-    const ALL_CHANNELS = ['Rupavahini', 'Nethra TV', 'Channel EYE', 'Events/OB'];
-    const TASK_STATUSES = ['To Do', 'In Progress', 'Review', 'Completed'];
-    const PRIORITIES = ['Low', 'Medium', 'High', 'Urgent'];
+    // --- CONSTANTS & DEFAULTS ---
+    const ROLES = {
+      SUPER_ADMIN: 'Super Admin',
+      ADMIN: 'Programme Admin',
+      STAFF: 'Staff / Editor',
+    };
+
+    const CHANNELS = ['Rupavahini', 'Nethra TV', 'Channel EYE'];
+
+    const DEFAULT_UNITS = [
+      'Digital Media',
+      'News & Current Affairs',
+      'Production / OB',
+      'Sports',
+      'Graphics & Promo',
+      'Engineering',
+    ];
+
     const BROADCAST_CATEGORIES = [
       'Live Programme',
       'Repeat Programme',
@@ -62,461 +51,280 @@
       'Sports / Live',
       'Studio Production',
     ];
+
     const CATEGORY_STYLES = {
-      'Live Programme':    { bg: 'bg-rose-100',    text: 'text-rose-800',    border: 'border-rose-300',    dot: 'bg-rose-600',    symbol: '🔴 LIVE', short: 'Live' },
-      'Repeat Programme':  { bg: 'bg-slate-200',   text: 'text-slate-800',   border: 'border-slate-400',   dot: 'bg-slate-600',   symbol: '🔁 RPT',  short: 'Repeat' },
-      'Special Event':     { bg: 'bg-purple-100',  text: 'text-purple-800',  border: 'border-purple-300',  dot: 'bg-purple-600',  symbol: '★ EVENT', short: 'Event' },
-      'Musical':           { bg: 'bg-fuchsia-100', text: 'text-fuchsia-800', border: 'border-fuchsia-300', dot: 'bg-fuchsia-600', symbol: '♪ MUS',   short: 'Musical' },
-      'Sports / Live':     { bg: 'bg-emerald-100', text: 'text-emerald-800', border: 'border-emerald-300', dot: 'bg-emerald-600', symbol: '⚽ SPT',  short: 'Sports' },
-      'Studio Production': { bg: 'bg-sky-100',     text: 'text-sky-800',     border: 'border-sky-300',     dot: 'bg-sky-600',     symbol: '🎬 STU',  short: 'Studio' },
-    };
-    const getCategoryStyle = (cat) => {
-      if (CATEGORY_STYLES[cat]) return CATEGORY_STYLES[cat];
-      if (String(cat || '').toLowerCase().includes('repeat')) return CATEGORY_STYLES['Repeat Programme'];
-      if (String(cat || '').toLowerCase().includes('music')) return CATEGORY_STYLES['Musical'];
-      if (String(cat || '').toLowerCase().includes('sport')) return CATEGORY_STYLES['Sports / Live'];
-      if (String(cat || '').toLowerCase().includes('studio')) return CATEGORY_STYLES['Studio Production'];
-      if (String(cat || '').toLowerCase().includes('event')) return CATEGORY_STYLES['Special Event'];
-      return { bg: 'bg-indigo-100', text: 'text-indigo-800', border: 'border-indigo-300', dot: 'bg-indigo-600', symbol: '• PRG', short: 'Programme' };
-    };
-    const ROLES = {
-      SUPER_ADMIN: 'Super Admin',
-      ADMIN: 'Programme Admin',
-      STAFF: 'Staff / Editor',
+      'Live Programme':    { symbol: '🔴', badge: 'bg-rose-100 text-rose-800 border-rose-200',     card: 'border-l-4 border-l-rose-500 bg-rose-50/40',     pill: 'bg-rose-600 text-white' },
+      'Repeat Programme':  { symbol: '🔁 RPT', badge: 'bg-amber-100 text-amber-800 border-amber-300', card: 'border-l-4 border-l-amber-500 bg-amber-50/50',   pill: 'bg-amber-600 text-white' },
+      'Special Event':     { symbol: '⭐', badge: 'bg-purple-100 text-purple-800 border-purple-200', card: 'border-l-4 border-l-purple-500 bg-purple-50/40', pill: 'bg-purple-600 text-white' },
+      'Musical':           { symbol: '🎵', badge: 'bg-pink-100 text-pink-800 border-pink-200',       card: 'border-l-4 border-l-pink-500 bg-pink-50/40',     pill: 'bg-pink-600 text-white' },
+      'Sports / Live':     { symbol: '⚽', badge: 'bg-emerald-100 text-emerald-800 border-emerald-200', card: 'border-l-4 border-l-emerald-500 bg-emerald-50/40', pill: 'bg-emerald-600 text-white' },
+      'Studio Production': { symbol: '🎬', badge: 'bg-sky-100 text-sky-800 border-sky-200',         card: 'border-l-4 border-l-sky-500 bg-sky-50/40',       pill: 'bg-sky-600 text-white' },
     };
 
-    const ROLE_PERMISSIONS = {
-      [ROLES.SUPER_ADMIN]: { canEditAll: true, canDelete: true, canManageTeam: true, canSetupCloud: true },
-      [ROLES.ADMIN]: { canEditAll: true, canDelete: false, canManageTeam: false, canSetupCloud: false },
-      [ROLES.STAFF]: { canEditAll: false, canDelete: false, canManageTeam: false, canSetupCloud: false },
+    const getCategoryStyle = (cat) => CATEGORY_STYLES[cat] || {
+      symbol: '📺',
+      badge: 'bg-slate-100 text-slate-800 border-slate-200',
+      card: 'border-l-4 border-l-slate-400 bg-slate-50',
+      pill: 'bg-slate-700 text-white',
     };
 
-    const DEFAULT_UNITS = [
-      'Digital Media',
-      'Production / OB',
-      'News & Current Affairs',
-      'Sports',
-      'Graphics & Promo',
-      'Engineering',
-    ];
+    const CHANNEL_COLORS = {
+      'Rupavahini':  'bg-red-600 text-white',
+      'Nethra TV':   'bg-amber-600 text-white',
+      'Channel EYE': 'bg-indigo-600 text-white',
+    };
 
-    // --- DEFAULT SEED DATA ---
+    const TASK_STATUSES = ['To Do', 'In Progress', 'Review', 'Completed'];
+
     const DEFAULT_TEAM = [
-      { id: 'u1', name: 'Kasun Perera', role: ROLES.SUPER_ADMIN, title: 'Head of Digital Media', unit: 'Digital Media', isUnitHead: true, whatsapp: '94771234567' },
-      { id: 'u2', name: 'Nimali Silva', role: ROLES.ADMIN, title: 'Senior Producer', unit: 'Production / OB', isUnitHead: true, whatsapp: '94712345678' },
-      { id: 'u3', name: 'Roshan Jayawardena', role: ROLES.STAFF, title: 'Video Editor', unit: 'Digital Media', isUnitHead: false, whatsapp: '94763456789' },
-      { id: 'u4', name: 'Tharushi Fernando', role: ROLES.STAFF, title: 'Social Media Coordinator', unit: 'Digital Media', isUnitHead: false, whatsapp: '94704567890' },
-    ];
-
-    const DEFAULT_TASKS = [
-      {
-        id: 't1',
-        title: 'Nuga Sewana Morning Promo Cut',
-        programme: 'Nuga Sewana',
-        channel: 'Rupavahini',
-        airDate: '2026-12-23T08:00',
-        type: 'Video/Promo',
-        priority: 'High',
-        status: 'In Progress',
-        assigneeId: 'u3',
-        notes: 'Include 15s vertical reel for Facebook & YouTube Shorts.',
-      },
-      {
-        id: 't2',
-        title: 'LPL Live Match Lower Thirds & Thumbnail',
-        programme: 'Channel EYE Sports',
-        channel: 'Channel EYE',
-        airDate: '2026-12-24T19:00',
-        type: 'Graphics',
-        priority: 'Urgent',
-        status: 'To Do',
-        assigneeId: 'u4',
-        notes: 'Confirm sponsor logos before uploading.',
-      },
-      {
-        id: 't3',
-        title: '31st Night Musical Show OB Teaser',
-        programme: 'Special Event - Delgoda',
-        channel: 'Events/OB',
-        airDate: '2026-12-31T20:00',
-        type: 'Live Stream Setup',
-        priority: 'High',
-        status: 'Review',
-        assigneeId: 'u2',
-        notes: 'Coordinate OB van uplink feed for YouTube Live simulcast.',
-      },
+      { id: 'u1', name: 'Chaminda Wickramasekara', title: 'Executive Producer', role: ROLES.SUPER_ADMIN, unit: 'Production / OB', isUnitHead: true, phone: '94771234567', email: 'chaminda@slrc.lk' },
+      { id: 'u2', name: 'Nadeesha Perera', title: 'Digital Media Lead', role: ROLES.ADMIN, unit: 'Digital Media', isUnitHead: true, phone: '94772345678', email: 'nadeesha@slrc.lk' },
+      { id: 'u3', name: 'Kasun Silva', title: 'Senior Video Editor', role: ROLES.STAFF, unit: 'Digital Media', isUnitHead: false, phone: '94773456789', email: 'kasun@slrc.lk' },
+      { id: 'u4', name: 'Tharindu Jayasinghe', title: 'Sports Producer', role: ROLES.ADMIN, unit: 'Sports', isUnitHead: true, phone: '94774567890', email: 'tharindu@slrc.lk' },
     ];
 
     const DEFAULT_BROADCASTS = [
-      {
-        id: 'b1',
-        title: 'Nuga Sewana (Live)',
-        channel: 'Rupavahini',
-        collabChannel: '',
-        category: 'Live Programme',
-        airDate: '2026-12-23T08:00',
-        duration: '60 mins',
-        studio: 'Studio A',
-        status: 'Scheduled',
-        producerId: 'u2',
-        notes: 'Morning live talk show.',
-      },
-      {
-        id: 'b2',
-        title: 'LPL Live Cricket Coverage',
-        channel: 'Channel EYE',
-        collabChannel: '',
-        category: 'Sports / Live',
-        airDate: '2026-12-24T19:00',
-        duration: '180 mins',
-        studio: 'OB Unit 1',
-        status: 'Scheduled',
-        producerId: 'u2',
-        notes: 'Live match coverage with pre-show.',
-      },
-      {
-        id: 'b3',
-        title: '31st Night Musical Show (Simulcast)',
-        channel: 'Rupavahini',
-        collabChannel: 'Nethra TV',
-        category: 'Special Event',
-        airDate: '2026-12-31T20:00',
-        duration: '240 mins',
-        studio: 'Delgoda Public Ground OB',
-        status: 'Scheduled',
-        producerId: 'u1',
-        notes: 'Live simulcast across Rupavahini & Nethra TV.',
-      },
+      { id: 'b1', title: 'SLRC 31st Night Musical Show', channel: 'Rupavahini', collabChannel: 'Nethra TV', category: 'Musical', airDate: '2026-12-31T19:30', duration: '180 mins', studio: 'OB Location - Delgoda', status: 'Scheduled', producerId: 'u1', notes: 'Live simulcast with Nethra TV.' },
+      { id: 'b2', title: 'Nuga Sewana Morning Live', channel: 'Rupavahini', collabChannel: '', category: 'Live Programme', airDate: '2026-12-24T07:30', duration: '90 mins', studio: 'Studio A', status: 'Scheduled', producerId: 'u2', notes: 'Standard morning line-up.' },
+      { id: 'b3', title: 'LPL Highlights (Repeat)', channel: 'Channel EYE', collabChannel: '', category: 'Repeat Programme', airDate: '2026-12-25T14:00', duration: '60 mins', studio: 'MCR Replay', status: 'Scheduled', producerId: 'u4', notes: 'Repeat telecast of final match.' },
+      { id: 'b4', title: 'Colombo Derby Live Football', channel: 'Channel EYE', collabChannel: '', category: 'Sports / Live', airDate: '2026-12-28T16:00', duration: '120 mins', studio: 'Racecourse OB', status: 'Scheduled', producerId: 'u4', notes: 'Multi-camera OB unit.' },
     ];
 
-    // --- HELPER: TIME & DURATION CALCULATIONS ---
-    function parseDurationMins(durationStr) {
-      const m = String(durationStr || '60').match(/\d+/);
-      return m ? Math.max(5, parseInt(m[0], 10)) : 60;
-    }
+    const DEFAULT_TASKS = [
+      { id: 't1', broadcastId: 'b1', title: '31st Night Promo Teaser Edit', channel: 'Rupavahini', assigneeId: 'u3', status: 'In Progress', priority: 'High', airDate: '2026-12-31T19:30', notes: 'Deliver 30s vertical & 16:9 cuts.' },
+      { id: 't2', broadcastId: 'b1', title: 'OB Van Audio & Graphics Check', channel: 'Rupavahini', assigneeId: 'u1', status: 'To Do', priority: 'High', airDate: '2026-12-31T19:30', notes: 'Confirm lower thirds package.' },
+      { id: 't3', broadcastId: 'b3', title: 'Upload LPL Highlights Clip to YouTube', channel: 'Channel EYE', assigneeId: 'u3', status: 'Completed', priority: 'Medium', airDate: '2026-12-25T14:00', notes: 'Thumbnail ready.' },
+    ];
 
-    function getBroadcastWindow(b) {
-      const start = b.airDate ? new Date(b.airDate) : new Date();
-      const mins = parseDurationMins(b.duration);
-      const end = new Date(start.getTime() + mins * 60000);
-      return { start, end, mins };
-    }
-
-    function toDatetimeLocal(dateObj) {
-      const pad = (n) => String(n).padStart(2, '0');
-      return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
-    }
-
-    function formatTimeRange(b) {
-      if (!b.airDate) return 'TBD';
-      const { start, end } = getBroadcastWindow(b);
-      const opts = { hour: '2-digit', minute: '2-digit', hour12: true };
-      return `${start.toLocaleTimeString('en-LK', opts)} – ${end.toLocaleTimeString('en-LK', opts)}`;
-    }
-
-    function findOverlapAndNeighbors(candidate, allBroadcasts) {
-      if (!candidate.airDate) return null;
-      const candWin = getBroadcastWindow(candidate);
-      const candChannels = [candidate.channel, candidate.collabChannel].filter(Boolean);
-
-      const sameChannel = allBroadcasts
-        .filter(b => b.id !== candidate.id && b.airDate)
-        .filter(b => {
-          const bChannels = [b.channel, b.collabChannel].filter(Boolean);
-          return candChannels.some(c => bChannels.includes(c));
-        })
-        .map(b => ({ b, ...getBroadcastWindow(b) }))
-        .sort((a, b) => a.start - b.start);
-
-      const conflict = sameChannel.find(item => candWin.start < item.end && candWin.end > item.start);
-      if (!conflict) return null;
-
-      // Find previous & next programmes relative to the conflict
-      const prev = [...sameChannel].reverse().find(item => item.end <= conflict.start) || null;
-      const next = sameChannel.find(item => item.start >= conflict.end) || null;
-
-      return { conflict, prev, next };
-    }
-
-    // --- HELPER: GOOGLE CALENDAR LINK ---
-    function buildGoogleCalendarUrl(b) {
-      const start = b.airDate ? new Date(b.airDate) : new Date();
-      const durMatch = String(b.duration || '60').match(/\d+/);
-      const mins = durMatch ? parseInt(durMatch[0], 10) : 60;
-      const end = new Date(start.getTime() + mins * 60000);
-      const fmt = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-      const chLabel = b.collabChannel ? `${b.channel} + ${b.collabChannel} (Simulcast)` : b.channel;
-      const params = new URLSearchParams({
-        action: 'TEMPLATE',
-        text: `[${chLabel}] ${b.title}`,
-        dates: `${fmt(start)}/${fmt(end)}`,
-        details: `Category: ${b.category || 'Programme'}\nStudio/Location: ${b.studio || 'TBD'}\nNotes: ${b.notes || ''}`,
-        location: b.studio || 'SLRC Colombo',
-      });
-      return `https://calendar.google.com/calendar/render?${params.toString()}`;
-    }
-
-    // --- SAFE LOCALSTORAGE HELPERS ---
+    // --- HELPERS ---
     function loadLS(key, fallback) {
       try {
         const raw = localStorage.getItem(key);
         return raw ? JSON.parse(raw) : fallback;
-      } catch {
+      } catch (e) {
         return fallback;
       }
     }
 
-    function saveLS(key, value) {
+    function saveLS(key, val) {
       try {
-        localStorage.setItem(key, JSON.stringify(value));
-      } catch (e) {
-        console.warn('localStorage error:', e);
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    }
+
+    function formatDateTime(iso) {
+      if (!iso) return 'TBD';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleString('en-LK', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function buildGoogleCalendarUrl({ title, startIso, details = '', location = 'SLRC Colombo', guestEmail = '' }) {
+      const start = startIso ? new Date(startIso) : new Date();
+      const end = new Date(start.getTime() + 60 * 60 * 1000);
+      const fmt = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+      const params = new URLSearchParams({
+        action: 'TEMPLATE',
+        text: title || 'SLRC Assignment',
+        dates: `${fmt(start)}/${fmt(end)}`,
+        details: details || 'Assigned via SLRC Digital Media Task Manager',
+        location,
+      });
+      if (guestEmail && guestEmail.trim()) {
+        params.append('add', guestEmail.trim());
       }
+      return `https://calendar.google.com/calendar/render?${params.toString()}`;
+    }
+
+    function statusToProgress(status) {
+      if (status === 'Completed') return 100;
+      if (status === 'Review') return 75;
+      if (status === 'In Progress') return 45;
+      return 10;
+    }
+
+    // --- SCHEDULE CONFLICT & TIME SLOT HELPERS ---
+    function parseDurationMins(durStr) {
+      const m = String(durStr || '').match(/\d+/);
+      return m ? Math.max(5, parseInt(m[0], 10)) : 60;
+    }
+
+    function fmtTimeOnly(dateObj) {
+      if (!dateObj || isNaN(dateObj.getTime())) return '--:--';
+      return dateObj.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+
+    function toLocalDatetimeInput(dateObj) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+    }
+
+    function analyzeScheduleConflict(form, allBroadcasts, minBufferMins = 15) {
+      if (!form.airDate || !form.channel) return { prev: null, next: null, issues: [] };
+      const startMs = new Date(form.airDate).getTime();
+      if (isNaN(startMs)) return { prev: null, next: null, issues: [] };
+      const durMins = parseDurationMins(form.duration);
+      const endMs = startMs + durMins * 60000;
+      const dayKey = form.airDate.slice(0, 10);
+
+      const sameDay = allBroadcasts
+        .filter(b => b.id !== form.id && (b.channel === form.channel || b.collabChannel === form.channel) && b.airDate && b.airDate.slice(0, 10) === dayKey)
+        .map(b => {
+          const s = new Date(b.airDate).getTime();
+          const d = parseDurationMins(b.duration);
+          return { ...b, startMs: s, endMs: s + d * 60000, durMins: d };
+        })
+        .sort((a, b) => a.startMs - b.startMs);
+
+      const prev = [...sameDay].filter(b => b.startMs <= startMs).pop() || null;
+      const next = sameDay.find(b => b.startMs > startMs) || null;
+      const issues = [];
+
+      if (prev) {
+        const gapPrev = Math.round((startMs - prev.endMs) / 60000);
+        if (gapPrev < minBufferMins) {
+          const suggestedStart = new Date(prev.endMs + minBufferMins * 60000);
+          issues.push({
+            type: 'prev',
+            severity: gapPrev < 0 ? 'error' : 'warning',
+            msg: gapPrev < 0
+              ? `Overlaps previous programme "${prev.title}" (ends ${fmtTimeOnly(new Date(prev.endMs))}) by ${Math.abs(gapPrev)} mins.`
+              : `Only ${gapPrev} min gap after "${prev.title}" (recommended buffer: ${minBufferMins} mins).`,
+            fixLabel: `Move start to ${fmtTimeOnly(suggestedStart)}`,
+            suggestedStartIso: toLocalDatetimeInput(suggestedStart),
+          });
+        }
+      }
+
+      if (next) {
+        const gapNext = Math.round((next.startMs - endMs) / 60000);
+        if (gapNext < minBufferMins) {
+          const maxDur = Math.max(5, Math.floor((next.startMs - minBufferMins * 60000 - startMs) / 60000));
+          const suggestedAfterNext = new Date(next.endMs + minBufferMins * 60000);
+          issues.push({
+            type: 'next',
+            severity: gapNext < 0 ? 'error' : 'warning',
+            msg: gapNext < 0
+              ? `Overlaps next programme "${next.title}" (starts ${fmtTimeOnly(new Date(next.startMs))}) by ${Math.abs(gapNext)} mins.`
+              : `Only ${gapNext} min gap before "${next.title}" (recommended buffer: ${minBufferMins} mins).`,
+            fixLabel: maxDur >= 15 ? `Trim duration to ${maxDur} mins` : `Move start after next (${fmtTimeOnly(suggestedAfterNext)})`,
+            suggestedDuration: maxDur >= 15 ? `${maxDur} mins` : null,
+            suggestedStartIso: maxDur < 15 ? toLocalDatetimeInput(suggestedAfterNext) : null,
+          });
+        }
+      }
+
+      return { prev, next, issues };
     }
 
     // --- MAIN APP ---
     function App() {
-      const [activeTab, setActiveTab] = useState('schedule'); // board | schedule | team | waLog
-      const [scheduleViewMode, setScheduleViewMode] = useState('calendar'); // calendar | 3channel | table
+      const [activeTab, setActiveTab] = useState('schedule'); // schedule | board | programmes | team | waLog
       const [currentRole, setCurrentRole] = useState(ROLES.SUPER_ADMIN);
       const [selectedChannel, setSelectedChannel] = useState('All');
       const [selectedCategory, setSelectedCategory] = useState('All');
       const [searchQuery, setSearchQuery] = useState('');
       const [hideExpiredTasks, setHideExpiredTasks] = useState(true);
-      const [calendarMonth, setCalendarMonth] = useState(() => new Date(2026, 11, 1));
 
-      // Data states (loaded from localStorage or defaults)
+      // Data state
       const [team, setTeam] = useState(() => loadLS('slrc_team', DEFAULT_TEAM));
       const [units, setUnits] = useState(() => loadLS('slrc_units', DEFAULT_UNITS));
-      const [tasks, setTasks] = useState(() => loadLS('slrc_tasks', DEFAULT_TASKS));
+      const [categories, setCategories] = useState(() => loadLS('slrc_categories', BROADCAST_CATEGORIES));
       const [broadcasts, setBroadcasts] = useState(() => loadLS('slrc_broadcasts', DEFAULT_BROADCASTS));
+      const [tasks, setTasks] = useState(() => loadLS('slrc_tasks', DEFAULT_TASKS));
       const [waLogs, setWaLogs] = useState(() => loadLS('slrc_wa_logs', []));
 
-      // Modals
-      const [taskModalOpen, setTaskModalOpen] = useState(false);
-      const [editingTask, setEditingTask] = useState(null);
+      // Modals & notifications
+      const [toast, setToast] = useState(null);
       const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
       const [editingBroadcast, setEditingBroadcast] = useState(null);
-      const [selectedDayView, setSelectedDayView] = useState(null);
-      const [waModalTask, setWaModalTask] = useState(null);
-      const [firebaseModalOpen, setFirebaseModalOpen] = useState(false);
+      const [taskModalOpen, setTaskModalOpen] = useState(false);
+      const [editingTask, setEditingTask] = useState(null);
+      const [waModalData, setWaModalData] = useState(null);
+      const [fbModalOpen, setFbModalOpen] = useState(false);
 
-      // Toast
-      const [toast, setToast] = useState(null);
-      const showToast = (msg, type = 'success') => {
-        setToast({ msg, type });
-        setTimeout(() => setToast(null), 3200);
-      };
-
-      // Firebase Firestore sync
-      const [firebaseConfigStr, setFirebaseConfigStr] = useState(() => loadLS('slrc_fb_config', ''));
-      const [fbStatus, setFbStatus] = useState('local'); // local | synced | error
+      // Firebase state
+      const [fbConfigRaw, setFbConfigRaw] = useState(() => localStorage.getItem('slrc_fb_config') || '');
+      const [fbStatus, setFbStatus] = useState('local'); // local | connected | error
       const [dbRef, setDbRef] = useState(null);
 
-      useEffect(() => {
-        saveLS('slrc_team', team);
-      }, [team]);
-      useEffect(() => {
-        saveLS('slrc_units', units);
-      }, [units]);
-      useEffect(() => {
-        saveLS('slrc_tasks', tasks);
-      }, [tasks]);
-      useEffect(() => {
-        saveLS('slrc_broadcasts', broadcasts);
-      }, [broadcasts]);
-      useEffect(() => {
-        saveLS('slrc_wa_logs', waLogs);
-      }, [waLogs]);
+      const perms = useMemo(() => ({
+        canManageTeam: currentRole === ROLES.SUPER_ADMIN,
+        canDelete: currentRole === ROLES.SUPER_ADMIN,
+        canSchedule: currentRole === ROLES.SUPER_ADMIN || currentRole === ROLES.ADMIN,
+      }), [currentRole]);
 
+      const showToast = (msg, type = 'info') => {
+        setToast({ msg, type });
+        setTimeout(() => setToast(null), 3500);
+      };
+
+      // Persist locally
+      useEffect(() => saveLS('slrc_team', team), [team]);
+      useEffect(() => saveLS('slrc_units', units), [units]);
+      useEffect(() => saveLS('slrc_categories', categories), [categories]);
+      useEffect(() => saveLS('slrc_broadcasts', broadcasts), [broadcasts]);
+      useEffect(() => saveLS('slrc_tasks', tasks), [tasks]);
+      useEffect(() => saveLS('slrc_wa_logs', waLogs), [waLogs]);
+
+      // Connect Firebase if saved
       useEffect(() => {
-        if (!firebaseConfigStr) {
+        if (!fbConfigRaw.trim()) {
           setFbStatus('local');
           setDbRef(null);
           return;
         }
         try {
-          const cfg = JSON.parse(firebaseConfigStr);
-          if (!firebase.apps.length) {
-            firebase.initializeApp(cfg);
-          }
+          const cfg = JSON.parse(fbConfigRaw);
+          if (!firebase.apps.length) firebase.initializeApp(cfg);
           const db = firebase.firestore();
           setDbRef(db);
-          setFbStatus('synced');
+          setFbStatus('connected');
 
-          const unsubTeam = db.collection('slrc_team').onSnapshot(snap => {
+          const u1 = db.collection('slrc_team').onSnapshot(snap => {
             if (!snap.empty) setTeam(snap.docs.map(d => ({ id: d.id, ...d.data() })));
           });
-          const unsubTasks = db.collection('slrc_tasks').onSnapshot(snap => {
-            if (!snap.empty) setTasks(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-          });
-          const unsubBroadcasts = db.collection('slrc_broadcasts').onSnapshot(snap => {
+          const u2 = db.collection('slrc_broadcasts').onSnapshot(snap => {
             if (!snap.empty) setBroadcasts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
           });
-
-          return () => {
-            unsubTeam();
-            unsubTasks();
-            unsubBroadcasts();
-          };
+          const u3 = db.collection('slrc_tasks').onSnapshot(snap => {
+            if (!snap.empty) setTasks(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          });
+          return () => { u1(); u2(); u3(); };
         } catch (err) {
-          console.error('Firebase init error:', err);
           setFbStatus('error');
           setDbRef(null);
         }
-      }, [firebaseConfigStr]);
+      }, [fbConfigRaw]);
 
-      const perms = ROLE_PERMISSIONS[currentRole] || ROLE_PERMISSIONS[ROLES.STAFF];
-      const getMemberName = (id) => (team.find(u => u.id === id) || {}).name || 'Unassigned';
-
-      // Push sample data to Firestore
-      const seedCloudData = async () => {
+      const seedFirebase = async () => {
         if (!dbRef) return;
         try {
           const batch = dbRef.batch();
-          DEFAULT_TEAM.forEach(u => batch.set(dbRef.collection('slrc_team').doc(u.id), u));
-          DEFAULT_TASKS.forEach(t => batch.set(dbRef.collection('slrc_tasks').doc(t.id), t));
-          DEFAULT_BROADCASTS.forEach(b => batch.set(dbRef.collection('slrc_broadcasts').doc(b.id), b));
+          team.forEach(m => batch.set(dbRef.collection('slrc_team').doc(m.id), m));
+          broadcasts.forEach(b => batch.set(dbRef.collection('slrc_broadcasts').doc(b.id), b));
+          tasks.forEach(t => batch.set(dbRef.collection('slrc_tasks').doc(t.id), t));
           await batch.commit();
-          showToast('Sample data pushed to Firebase Cloud!');
-        } catch (err) {
-          showToast('Error seeding cloud data: ' + err.message, 'error');
+          showToast('Sample data pushed to Firebase Cloud!', 'success');
+        } catch (e) {
+          showToast('Firestore error: ' + e.message, 'error');
         }
       };
 
-      // CRUD Helpers
-      const saveTask = async (taskData, addToCalendar) => {
-        const id = taskData.id || 't_' + Date.now();
-        const record = { ...taskData, id };
-        setTasks(prev => taskData.id ? prev.map(t => t.id === id ? record : t) : [record, ...prev]);
-        if (dbRef) {
-          try { await dbRef.collection('slrc_tasks').doc(id).set(record); } catch (e) { showToast('Sync failed', 'error'); }
-        }
-        if (addToCalendar && !taskData.id && BROADCAST_CHANNELS.includes(taskData.channel)) {
-          const bId = 'b_' + Date.now();
-          const bRecord = {
-            id: bId,
-            title: taskData.title,
-            channel: taskData.channel,
-            collabChannel: '',
-            category: 'Studio Production',
-            airDate: taskData.airDate || '2026-12-23T10:00',
-            duration: '60 mins',
-            studio: 'Digital Media',
-            status: 'Scheduled',
-            producerId: taskData.assigneeId,
-            notes: taskData.notes || '',
-          };
-          setBroadcasts(prev => [bRecord, ...prev]);
-          if (dbRef) {
-            try { await dbRef.collection('slrc_broadcasts').doc(bId).set(bRecord); } catch (e) {}
-          }
-        }
-        setTaskModalOpen(false);
-        setEditingTask(null);
-        showToast(taskData.id ? 'Task updated!' : 'Task created!');
-      };
-
-      const deleteTask = async (id) => {
-        setTasks(prev => prev.filter(t => t.id !== id));
-        if (dbRef) {
-          try { await dbRef.collection('slrc_tasks').doc(id).delete(); } catch (e) {}
-        }
-        setTaskModalOpen(false);
-        setEditingTask(null);
-        showToast('Task deleted.');
-      };
-
-      const moveTaskStatus = async (id, newStatus) => {
-        setTasks(prev => prev.map(t => t.id === id ? { ...t, status: newStatus } : t));
-        if (dbRef) {
-          try { await dbRef.collection('slrc_tasks').doc(id).update({ status: newStatus }); } catch (e) {}
-        }
-      };
-
-      const saveBroadcast = async (bData, autoTask) => {
-        const id = bData.id || 'b_' + Date.now();
-        const record = { ...bData, id };
-        setBroadcasts(prev => bData.id ? prev.map(b => b.id === id ? record : b) : [record, ...prev]);
-        if (dbRef) {
-          try { await dbRef.collection('slrc_broadcasts').doc(id).set(record); } catch (e) { showToast('Sync failed', 'error'); }
-        }
-        if (autoTask && !bData.id) {
-          const tId = 't_' + Date.now();
-          const tRecord = {
-            id: tId,
-            title: `Promo: ${bData.title}`,
-            programme: bData.category || 'Programme',
-            channel: bData.channel,
-            airDate: bData.airDate,
-            type: 'Video/Promo',
-            priority: bData.status === 'On Air' ? 'Urgent' : 'High',
-            status: 'To Do',
-            assigneeId: bData.producerId || team[0]?.id || 'u1',
-            notes: bData.notes || '',
-          };
-          setTasks(prev => [tRecord, ...prev]);
-          if (dbRef) {
-            try { await dbRef.collection('slrc_tasks').doc(tId).set(tRecord); } catch (e) {}
-          }
-        }
-        setBroadcastModalOpen(false);
-        setEditingBroadcast(null);
-        showToast(bData.id ? 'Broadcast updated!' : 'Broadcast scheduled on-air!');
-      };
-
-      const deleteBroadcast = async (id) => {
-        setBroadcasts(prev => prev.filter(b => b.id !== id));
-        if (dbRef) {
-          try { await dbRef.collection('slrc_broadcasts').doc(id).delete(); } catch (e) {}
-        }
-        setBroadcastModalOpen(false);
-        setEditingBroadcast(null);
-        showToast('Broadcast deleted.');
-      };
-
-      const addTeamMember = async (m) => {
-        const id = 'u_' + Date.now();
-        const record = { ...m, id };
-        setTeam(prev => [...prev, record]);
-        if (dbRef) {
-          try { await dbRef.collection('slrc_team').doc(id).set(record); } catch (e) {}
-        }
-        showToast('Team member added!');
-      };
-
-      const updateTeamMember = async (m) => {
-        setTeam(prev => prev.map(u => u.id === m.id ? m : u));
-        if (dbRef) {
-          try { await dbRef.collection('slrc_team').doc(m.id).set(m); } catch (e) {}
-        }
-        showToast('Team member updated!');
-      };
-
-      const deleteTeamMember = async (id) => {
-        setTeam(prev => prev.filter(u => u.id !== id));
-        if (dbRef) {
-          try { await dbRef.collection('slrc_team').doc(id).delete(); } catch (e) {}
-        }
-        showToast('Team member removed.');
-      };
-
-      const addUnitName = (newName) => {
-        const clean = newName.trim();
+      // --- UNIT CRUD ---
+      const addUnit = (name) => {
+        const clean = name.trim();
         if (!clean || units.includes(clean)) return;
         setUnits(prev => [...prev, clean]);
-        showToast(`Unit "${clean}" added!`);
+        showToast(`Unit "${clean}" created.`);
       };
 
       const renameUnit = async (oldName, newName) => {
         const clean = newName.trim();
         if (!clean || clean === oldName) return;
-        setUnits(prev => {
-          const updated = prev.map(u => u === oldName ? clean : u);
-          return Array.from(new Set(updated));
-        });
-        const affected = team.filter(m => (m.unit || 'General') === oldName);
-        setTeam(prev => prev.map(m => (m.unit || 'General') === oldName ? { ...m, unit: clean } : m));
+        setUnits(prev => Array.from(new Set(prev.map(u => u === oldName ? clean : u))));
+        const affected = team.filter(m => (m.unit || '') === oldName);
+        setTeam(prev => prev.map(m => (m.unit || '') === oldName ? { ...m, unit: clean } : m));
         if (dbRef && affected.length > 0) {
           try {
             const batch = dbRef.batch();
@@ -524,7 +332,7 @@
             await batch.commit();
           } catch (e) {}
         }
-        showToast(`Unit renamed to "${clean}"!`);
+        showToast(`Unit renamed to "${clean}".`);
       };
 
       const deleteUnit = async (unitName) => {
@@ -541,31 +349,144 @@
         showToast(`Unit "${unitName}" deleted. Members moved to General.`);
       };
 
-      const logWhatsApp = (entry) => {
-        setWaLogs(prev => [{ id: 'wa_' + Date.now(), sentAt: new Date().toISOString(), ...entry }, ...prev]);
+      // --- CATEGORY CRUD ---
+      const addCategory = (newCat) => {
+        const clean = newCat.trim();
+        if (!clean || categories.includes(clean)) return;
+        setCategories(prev => [...prev, clean]);
+        showToast(`Category "${clean}" added!`);
       };
 
-      const filteredTasks = useMemo(() => {
-        const now = new Date();
-        return tasks.filter(t => {
-          const matchCh = selectedChannel === 'All' || t.channel === selectedChannel;
-          const q = searchQuery.trim().toLowerCase();
-          const matchQ = !q || t.title.toLowerCase().includes(q) || (t.programme || '').toLowerCase().includes(q);
-          const isExpired = t.airDate ? new Date(t.airDate) < now : false;
-          const matchExpiry = !hideExpiredTasks || !isExpired;
-          return matchCh && matchQ && matchExpiry;
-        });
-      }, [tasks, selectedChannel, searchQuery, hideExpiredTasks]);
+      const renameCategory = async (oldCat, newCat) => {
+        const clean = newCat.trim();
+        if (!clean || clean === oldCat) return;
+        setCategories(prev => Array.from(new Set(prev.map(c => c === oldCat ? clean : c))));
+        const affected = broadcasts.filter(b => b.category === oldCat);
+        setBroadcasts(prev => prev.map(b => b.category === oldCat ? { ...b, category: clean } : b));
+        if (dbRef && affected.length > 0) {
+          try {
+            const batch = dbRef.batch();
+            affected.forEach(b => batch.update(dbRef.collection('slrc_broadcasts').doc(b.id), { category: clean }));
+            await batch.commit();
+          } catch (e) {}
+        }
+        showToast(`Category renamed to "${clean}"!`);
+      };
 
-      const expiredTasksCount = useMemo(() => {
-        const now = new Date();
-        return tasks.filter(t => t.airDate && new Date(t.airDate) < now).length;
-      }, [tasks]);
+      const deleteCategory = (catName) => {
+        setCategories(prev => prev.filter(c => c !== catName));
+        showToast(`Category "${catName}" deleted.`);
+      };
+
+      // --- TEAM CRUD ---
+      const saveMember = async (member) => {
+        const id = member.id || 'u_' + Date.now();
+        const saved = { ...member, id };
+        if (saved.unit && !units.includes(saved.unit)) {
+          setUnits(prev => [...prev, saved.unit]);
+        }
+        setTeam(prev => prev.some(m => m.id === id) ? prev.map(m => m.id === id ? saved : m) : [...prev, saved]);
+        if (dbRef) {
+          try { await dbRef.collection('slrc_team').doc(id).set(saved); } catch (e) {}
+        }
+        showToast(member.id ? 'Team member updated!' : 'Team member added!');
+      };
+
+      const deleteMember = async (id) => {
+        setTeam(prev => prev.filter(m => m.id !== id));
+        if (dbRef) {
+          try { await dbRef.collection('slrc_team').doc(id).delete(); } catch (e) {}
+        }
+        showToast('Team member removed.');
+      };
+
+      // --- BROADCAST CRUD ---
+      const saveBroadcast = async (bc, autoCreateTask) => {
+        const id = bc.id || 'b_' + Date.now();
+        const saved = { ...bc, id };
+        setBroadcasts(prev => prev.some(b => b.id === id) ? prev.map(b => b.id === id ? saved : b) : [saved, ...prev]);
+        if (dbRef) {
+          try { await dbRef.collection('slrc_broadcasts').doc(id).set(saved); } catch (e) {}
+        }
+        if (autoCreateTask) {
+          const newTask = {
+            id: 't_' + Date.now(),
+            broadcastId: id,
+            title: `Production Prep: ${saved.title}`,
+            channel: saved.channel,
+            assigneeId: saved.producerId || team[0]?.id || '',
+            status: 'To Do',
+            priority: 'Medium',
+            airDate: saved.airDate,
+            notes: saved.notes || '',
+          };
+          setTasks(prev => [newTask, ...prev]);
+          if (dbRef) {
+            try { await dbRef.collection('slrc_tasks').doc(newTask.id).set(newTask); } catch (e) {}
+          }
+        }
+        setBroadcastModalOpen(false);
+        setEditingBroadcast(null);
+        showToast(bc.id ? 'Programme updated!' : 'Programme scheduled On-Air!');
+      };
+
+      const deleteBroadcast = async (id) => {
+        setBroadcasts(prev => prev.filter(b => b.id !== id));
+        if (dbRef) {
+          try { await dbRef.collection('slrc_broadcasts').doc(id).delete(); } catch (e) {}
+        }
+        setBroadcastModalOpen(false);
+        setEditingBroadcast(null);
+        showToast('Programme deleted.');
+      };
+
+      // --- TASK CRUD ---
+      const saveTask = async (task, notifyAfter) => {
+        const id = task.id || 't_' + Date.now();
+        const saved = { ...task, id };
+        setTasks(prev => prev.some(t => t.id === id) ? prev.map(t => t.id === id ? saved : t) : [saved, ...prev]);
+        if (dbRef) {
+          try { await dbRef.collection('slrc_tasks').doc(id).set(saved); } catch (e) {}
+        }
+        setTaskModalOpen(false);
+        setEditingTask(null);
+        showToast(task.id ? 'Task updated!' : 'Task assigned!');
+        if (notifyAfter) {
+          const member = team.find(m => m.id === saved.assigneeId);
+          setWaModalData({
+            memberId: member?.id || '',
+            phone: member?.phone || '',
+            email: member?.email || '',
+            title: saved.title,
+            airDate: saved.airDate,
+            message: `Hi ${member?.name || 'Team'},\nYou have been assigned a new SLRC task:\n• Task: ${saved.title}\n• Channel: ${saved.channel}\n• Air Date: ${formatDateTime(saved.airDate)}\n• Status: ${saved.status}\n${saved.notes ? '• Notes: ' + saved.notes : ''}`,
+          });
+        }
+      };
+
+      const moveTaskStatus = async (taskId, newStatus) => {
+        setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
+        if (dbRef) {
+          try { await dbRef.collection('slrc_tasks').doc(taskId).update({ status: newStatus }); } catch (e) {}
+        }
+        showToast(`Task moved to ${newStatus}`);
+      };
+
+      const deleteTask = async (taskId) => {
+        setTasks(prev => prev.filter(t => t.id !== taskId));
+        if (dbRef) {
+          try { await dbRef.collection('slrc_tasks').doc(taskId).delete(); } catch (e) {}
+        }
+        showToast('Task deleted.');
+      };
 
       const removeExpiredTasks = async () => {
-        const now = new Date();
-        const expired = tasks.filter(t => t.airDate && new Date(t.airDate) < now);
-        if (expired.length === 0) return;
+        const now = Date.now();
+        const expired = tasks.filter(t => t.airDate && new Date(t.airDate).getTime() < now);
+        if (expired.length === 0) {
+          showToast('No expired tasks found.');
+          return;
+        }
         const expiredIds = new Set(expired.map(t => t.id));
         setTasks(prev => prev.filter(t => !expiredIds.has(t.id)));
         if (dbRef) {
@@ -575,229 +496,264 @@
             await batch.commit();
           } catch (e) {}
         }
-        showToast(`Removed ${expired.length} expired task${expired.length === 1 ? '' : 's'}.`);
+        showToast(`Removed ${expired.length} expired task(s).`);
       };
 
+      const logWhatsApp = (entry) => {
+        setWaLogs(prev => [{ id: 'wa_' + Date.now(), sentAt: new Date().toISOString(), ...entry }, ...prev]);
+      };
+
+      // Filtered views
       const filteredBroadcasts = useMemo(() => {
         return broadcasts.filter(b => {
-          const matchCh = selectedChannel === 'All' || b.channel === selectedChannel || b.collabChannel === selectedChannel;
-          const matchCat = selectedCategory === 'All' || b.category === selectedCategory;
-          const q = searchQuery.trim().toLowerCase();
-          const matchQ = !q || b.title.toLowerCase().includes(q) || (b.studio || '').toLowerCase().includes(q);
-          return matchCh && matchCat && matchQ;
+          if (selectedChannel !== 'All' && b.channel !== selectedChannel && b.collabChannel !== selectedChannel) return false;
+          if (selectedCategory !== 'All' && b.category !== selectedCategory) return false;
+          if (searchQuery && !b.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+          return true;
         });
       }, [broadcasts, selectedChannel, selectedCategory, searchQuery]);
 
+      const filteredTasks = useMemo(() => {
+        const now = Date.now();
+        return tasks.filter(t => {
+          if (hideExpiredTasks && t.airDate && new Date(t.airDate).getTime() < now) return false;
+          if (selectedChannel !== 'All' && t.channel !== selectedChannel) return false;
+          if (searchQuery && !t.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+          return true;
+        });
+      }, [tasks, hideExpiredTasks, selectedChannel, searchQuery]);
+
+      const openWAForTask = (task) => {
+        const member = team.find(m => m.id === task.assigneeId);
+        setWaModalData({
+          memberId: member?.id || '',
+          phone: member?.phone || '',
+          email: member?.email || '',
+          title: task.title,
+          airDate: task.airDate,
+          message: `Hi ${member?.name || 'Team'},\nUpdate on SLRC task:\n• Task: ${task.title}\n• Channel: ${task.channel}\n• Air Date: ${formatDateTime(task.airDate)}\n• Status: ${task.status}`,
+        });
+      };
+
       return (
         <div className="min-h-screen flex flex-col">
-          {/* TOP BAR */}
-          <header className="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+          {/* TOP NAVBAR */}
+          <header className="bg-slate-900 text-white shadow-md sticky top-0 z-30">
             <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-rose-600 flex items-center justify-center font-black text-sm shadow">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-indigo-600 flex items-center justify-center font-extrabold text-sm shadow">
                   SLRC
                 </div>
                 <div>
-                  <h1 className="font-extrabold text-sm sm:text-base leading-tight">SLRC Digital Media Task Manager</h1>
+                  <h1 className="font-bold text-sm sm:text-base leading-tight">SLRC Digital Media Task Manager</h1>
                   <p className="text-[11px] text-slate-400">Rupavahini • Nethra TV • Channel EYE</p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <select
-                  value={currentRole}
-                  onChange={e => setCurrentRole(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 font-semibold"
-                >
-                  {Object.values(ROLES).map(r => <option key={r} value={r}>{r}</option>)}
-                </select>
-
                 <button
-                  onClick={() => setFirebaseModalOpen(true)}
-                  className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition ${
-                    fbStatus === 'synced' ? 'bg-emerald-600 hover:bg-emerald-500 text-white' :
-                    fbStatus === 'error' ? 'bg-rose-600 hover:bg-rose-500 text-white' :
-                    'bg-slate-700 hover:bg-slate-600 text-slate-200'
+                  onClick={() => setFbModalOpen(true)}
+                  className={`px-2.5 py-1.5 rounded-lg font-semibold border flex items-center gap-1.5 ${
+                    fbStatus === 'connected'
+                      ? 'bg-emerald-950/60 border-emerald-500 text-emerald-300'
+                      : fbStatus === 'error'
+                      ? 'bg-rose-950/60 border-rose-500 text-rose-300'
+                      : 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
                   }`}
                 >
-                  <span>{fbStatus === 'synced' ? '● Live Synced' : fbStatus === 'error' ? '● Sync Error' : '○ Local Mode (Setup)'}</span>
+                  <span>{fbStatus === 'connected' ? '● Live Synced' : fbStatus === 'error' ? '● Sync Error' : '○ Local Mode (Setup)'}</span>
                 </button>
 
-                {fbStatus === 'synced' && perms.canSetupCloud && (
+                {fbStatus === 'connected' && (
                   <button
-                    onClick={seedCloudData}
-                    className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
+                    onClick={seedFirebase}
+                    className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold"
                   >
                     Seed Data
                   </button>
                 )}
 
-                {perms.canEditAll && (
-                  <>
+                <select
+                  value={currentRole}
+                  onChange={e => setCurrentRole(e.target.value)}
+                  className="bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 font-semibold text-white"
+                >
+                  <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+                  <option value={ROLES.ADMIN}>Programme Admin</option>
+                  <option value={ROLES.STAFF}>Staff / Editor</option>
+                </select>
+              </div>
+            </div>
+
+            {/* TABS & PRIMARY ACTIONS */}
+            <div className="bg-slate-800/90 border-t border-slate-700">
+              <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+                <nav className="flex flex-wrap items-center gap-1 text-xs font-semibold">
+                  {[
+                    { id: 'schedule', label: 'Broadcast Schedule' },
+                    { id: 'calendar', label: 'Calendar (3 Channels)' },
+                    { id: 'board', label: 'Tasks Board' },
+                    { id: 'programmes', label: 'Programmes' },
+                    { id: 'team', label: 'Team & Roles' },
+                    { id: 'waLog', label: `WhatsApp Log (${waLogs.length})` },
+                  ].map(tab => (
                     <button
-                      onClick={() => { setEditingTask(null); setTaskModalOpen(true); }}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`px-3 py-1.5 rounded-lg transition ${
+                        activeTab === tab.id
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-300 hover:bg-slate-700 hover:text-white'
+                      }`}
                     >
-                      + New Task
+                      {tab.label}
                     </button>
+                  ))}
+                </nav>
+
+                <div className="flex items-center gap-2 text-xs">
+                  {perms.canSchedule && (
                     <button
                       onClick={() => { setEditingBroadcast(null); setBroadcastModalOpen(true); }}
-                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold shadow"
                     >
                       + Schedule On-Air
                     </button>
-                  </>
-                )}
+                  )}
+                  <button
+                    onClick={() => { setEditingTask(null); setTaskModalOpen(true); }}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold shadow"
+                  >
+                    + New Task
+                  </button>
+                </div>
               </div>
-            </div>
-
-            {/* NAVIGATION TABS */}
-            <div className="max-w-7xl mx-auto px-4 flex items-center gap-1 overflow-x-auto text-xs font-bold border-t border-slate-800">
-              {[
-                { id: 'board', label: `Tasks Board (${filteredTasks.length})` },
-                { id: 'schedule', label: `Broadcast Schedule (${filteredBroadcasts.length})` },
-                { id: 'programmes', label: `Programmes` },
-                { id: 'team', label: `Team & Roles (${team.length})` },
-                { id: 'waLog', label: `WhatsApp Log (${waLogs.length})` },
-              ].map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`px-4 py-2.5 border-b-2 whitespace-nowrap transition ${
-                    activeTab === tab.id ? 'border-rose-500 text-white' : 'border-transparent text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
             </div>
           </header>
 
-          {/* MAIN CONTENT */}
-          <main className="max-w-7xl w-full mx-auto px-4 py-5 flex-1 space-y-4">
-            {/* FILTER BAR (for Board & Schedule) */}
-            {(activeTab === 'board' || activeTab === 'schedule') && (
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-sm text-xs">
-                <div className="flex flex-wrap items-center gap-2">
+          {/* FILTER BAR (for Schedule & Board) */}
+          {(activeTab === 'schedule' || activeTab === 'calendar' || activeTab === 'board') && (
+            <div className="bg-white border-b border-slate-200">
+              <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder="Search programmes or tasks..."
+                  className="border border-slate-300 rounded-lg px-3 py-1.5 w-48 sm:w-64"
+                />
+                <select
+                  value={selectedChannel}
+                  onChange={e => setSelectedChannel(e.target.value)}
+                  className="border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold bg-slate-50"
+                >
+                  <option value="All">All Channels</option>
+                  {CHANNELS.map(ch => <option key={ch} value={ch}>{ch}</option>)}
+                </select>
+                {(activeTab === 'schedule' || activeTab === 'calendar') && (
                   <select
-                    value={selectedChannel}
-                    onChange={e => setSelectedChannel(e.target.value)}
+                    value={selectedCategory}
+                    onChange={e => setSelectedCategory(e.target.value)}
                     className="border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold bg-slate-50"
                   >
-                    <option value="All">All Channels</option>
-                    {ALL_CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  {activeTab === 'schedule' && (
-                    <select
-                      value={selectedCategory}
-                      onChange={e => setSelectedCategory(e.target.value)}
-                      className="border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold bg-slate-50"
-                    >
-                      <option value="All">All Types</option>
-                      {BROADCAST_CATEGORIES.map(c => (
-                        <option key={c} value={c}>{CATEGORY_STYLES[c].symbol} {c}</option>
-                      ))}
-                    </select>
-                  )}
-                  <input
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="Search title, programme, studio..."
-                    className="border border-slate-300 rounded-lg px-3 py-1.5 w-56"
-                  />
-                </div>
-                {activeTab === 'schedule' && (
-                  <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
-                    {[
-                      { id: 'calendar', label: 'Calendar' },
-                      { id: 'table', label: 'Master Table' },
-                    ].map(m => (
-                      <button
-                        key={m.id}
-                        onClick={() => setScheduleViewMode(m.id)}
-                        className={`px-2.5 py-1 rounded-md font-bold transition ${
-                          scheduleViewMode === m.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
+                    <option value="All">All Types</option>
+                    {categories.map(c => (
+                      <option key={c} value={c}>{getCategoryStyle(c).symbol} {c}</option>
                     ))}
+                  </select>
+                )}
+                {activeTab === 'board' && (
+                  <div className="flex items-center gap-3 ml-auto">
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={hideExpiredTasks}
+                        onChange={e => setHideExpiredTasks(e.target.checked)}
+                      />
+                      Hide Expired Tasks
+                    </label>
+                    {perms.canDelete && (
+                      <button
+                        onClick={removeExpiredTasks}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold hover:bg-rose-100"
+                      >
+                        Delete All Expired Tasks
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
-            )}
+            </div>
+          )}
 
-            {/* TAB 1: TASKS BOARD */}
-            {activeTab === 'board' && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-sm text-xs">
-                  <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={hideExpiredTasks}
-                      onChange={e => setHideExpiredTasks(e.target.checked)}
-                      className="rounded"
-                    />
-                    <span>Hide expired tasks (past ending/air date)</span>
-                    {expiredTasksCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                        {expiredTasksCount} expired
-                      </span>
-                    )}
-                  </label>
-                  {perms.canDelete && expiredTasksCount > 0 && (
-                    <button
-                      onClick={removeExpiredTasks}
-                      className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px]"
-                    >
-                      Delete All Expired Tasks
-                    </button>
-                  )}
+          {/* MAIN CONTENT */}
+          <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-5">
+            {/* TAB 1: BROADCAST SCHEDULE */}
+            {activeTab === 'schedule' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="font-bold text-slate-500 mr-1">Filter by Type:</span>
+                  <button
+                    onClick={() => setSelectedCategory('All')}
+                    className={`px-2.5 py-1 rounded-full font-bold border ${selectedCategory === 'All' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300'}`}
+                  >
+                    All ({broadcasts.length})
+                  </button>
+                  {categories.map(c => {
+                    const st = getCategoryStyle(c);
+                    return (
+                      <button
+                        key={c}
+                        onClick={() => setSelectedCategory(c)}
+                        className={`px-2.5 py-1 rounded-full font-bold border ${selectedCategory === c ? st.pill + ' border-transparent' : st.badge}`}
+                      >
+                        {st.symbol} {c}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
-                  {TASK_STATUSES.map(status => {
-                    const colTasks = filteredTasks.filter(t => t.status === status);
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {CHANNELS.filter(ch => selectedChannel === 'All' || selectedChannel === ch).map(ch => {
+                    const list = filteredBroadcasts.filter(b => b.channel === ch || b.collabChannel === ch);
                     return (
-                      <div key={status} className="bg-slate-200/70 rounded-xl p-3 space-y-2.5 min-h-[200px]">
-                        <div className="flex items-center justify-between px-1">
-                          <h3 className="font-extrabold text-xs text-slate-700 uppercase tracking-wide">{status}</h3>
-                          <span className="bg-white text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
-                            {colTasks.length}
-                          </span>
+                      <div key={ch} className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div className={`px-4 py-3 font-bold text-sm flex items-center justify-between ${CHANNEL_COLORS[ch]}`}>
+                          <span>{ch}</span>
+                          <span className="text-xs bg-white/20 px-2 py-0.5 rounded-full">{list.length}</span>
                         </div>
-                        {colTasks.map(t => (
-                          <div key={t.id} className="bg-white rounded-xl p-3 border border-slate-200 shadow-sm space-y-2 text-xs">
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">{t.channel}</span>
-                              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                t.priority === 'Urgent' ? 'bg-rose-100 text-rose-700' :
-                                t.priority === 'High' ? 'bg-amber-100 text-amber-700' :
-                                'bg-slate-100 text-slate-600'
-                              }`}>{t.priority}</span>
-                            </div>
-                            <div className="font-bold text-slate-900">{t.title}</div>
-                            {t.programme && <div className="text-[11px] text-slate-500">{t.programme}</div>}
-                            <div className="text-[10px] text-slate-500">
-                              👤 {getMemberName(t.assigneeId)} • {t.airDate ? new Date(t.airDate).toLocaleString('en-LK') : 'TBD'}
-                            </div>
-                            <div className="flex items-center justify-between gap-1 pt-2 border-t border-slate-100">
-                              <select
-                                value={t.status}
-                                onChange={e => moveTaskStatus(t.id, e.target.value)}
-                                className="text-[10px] border border-slate-300 rounded px-1.5 py-1 bg-slate-50 font-semibold"
-                              >
-                                {TASK_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                              </select>
-                              <div className="flex items-center gap-1">
-                                <button onClick={() => setWaModalTask(t)} className="px-2 py-1 rounded bg-whatsapp hover:bg-whatsapp-dark text-white font-bold text-[10px]">WA</button>
-                                {perms.canEditAll && (
-                                  <button onClick={() => { setEditingTask(t); setTaskModalOpen(true); }} className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px]">Edit</button>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        ))}
+                        <div className="p-3 space-y-2.5 max-h-[65vh] overflow-y-auto">
+                          {list.length === 0 ? (
+                            <p className="text-xs text-slate-400 text-center py-6">No programmes scheduled.</p>
+                          ) : (
+                            list.map(b => {
+                              const st = getCategoryStyle(b.category);
+                              const producer = team.find(m => m.id === b.producerId);
+                              return (
+                                <div
+                                  key={b.id}
+                                  onClick={() => { if (perms.canSchedule) { setEditingBroadcast(b); setBroadcastModalOpen(true); } }}
+                                  className={`p-3 rounded-xl border border-slate-200 cursor-pointer hover:shadow-sm transition ${st.card}`}
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${st.badge}`}>
+                                      {st.symbol} {b.category}
+                                    </span>
+                                    <span className="text-[10px] font-semibold text-slate-500">{b.status}</span>
+                                  </div>
+                                  <h3 className="font-bold text-sm text-slate-900 mt-1.5">{b.title}</h3>
+                                  <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                                    <div>🕒 {formatDateTime(b.airDate)} • {b.duration}</div>
+                                    <div>📍 {b.studio}</div>
+                                    <div>👤 {producer ? producer.name : 'Unassigned'}</div>
+                                    {b.collabChannel && (
+                                      <div className="text-indigo-700 font-semibold">🔗 Simulcast: {b.collabChannel}</div>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -805,98 +761,123 @@
               </div>
             )}
 
-            {/* TAB 2: BROADCAST SCHEDULE */}
-            {activeTab === 'schedule' && (
-              <div className="space-y-4">
-                {scheduleViewMode === 'calendar' ? (
-                  <div className="space-y-4">
-                    {(selectedChannel === 'All' ? BROADCAST_CHANNELS : [selectedChannel]).map(ch => (
-                      <BroadcastCalendarView
-                        key={ch}
-                        channelName={ch}
-                        monthDate={calendarMonth}
-                        broadcasts={filteredBroadcasts.filter(b => b.channel === ch || b.collabChannel === ch)}
-                        onChangeMonth={setCalendarMonth}
-                        onEdit={(b) => { setEditingBroadcast(b); setBroadcastModalOpen(true); }}
-                        onSelectDay={(dateObj, dayList) => setSelectedDayView({ channel: ch, dateObj, broadcasts: dayList })}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10px]">
-                        <tr>
-                          <th className="px-4 py-3">Date & Time</th>
-                          <th className="px-4 py-3">Programme / Event</th>
-                          <th className="px-4 py-3">Category</th>
-                          <th className="px-4 py-3">Channel</th>
-                          <th className="px-4 py-3">Studio</th>
-                          <th className="px-4 py-3">Producer</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredBroadcasts.map(b => {
-                          const catSt = getCategoryStyle(b.category);
+            {/* TAB 2: 3 SEPARATE TV CHANNEL CALENDARS */}
+            {activeTab === 'calendar' && (
+              <ThreeChannelCalendarView
+                broadcasts={filteredBroadcasts}
+                selectedChannel={selectedChannel}
+                onSelectBroadcast={(b) => { if (perms.canSchedule) { setEditingBroadcast(b); setBroadcastModalOpen(true); } }}
+                onAddAtSlot={(channel, isoDateTime) => {
+                  if (!perms.canSchedule) return;
+                  setEditingBroadcast({
+                    title: '',
+                    channel,
+                    collabChannel: '',
+                    category: categories[0] || 'Live Programme',
+                    airDate: isoDateTime,
+                    duration: '60 mins',
+                    studio: 'Studio A',
+                    status: 'Scheduled',
+                    producerId: team.find(u => u.isUnitHead)?.id || team[0]?.id || '',
+                    notes: '',
+                  });
+                  setBroadcastModalOpen(true);
+                }}
+              />
+            )}
+
+            {/* TAB 3: TASKS BOARD (KANBAN) */}
+            {activeTab === 'board' && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                {TASK_STATUSES.map(status => {
+                  const colTasks = filteredTasks.filter(t => t.status === status);
+                  return (
+                    <div key={status} className="bg-slate-200/60 rounded-2xl p-3 flex flex-col">
+                      <div className="flex items-center justify-between mb-3 px-1">
+                        <h2 className="font-bold text-xs uppercase tracking-wider text-slate-700">{status}</h2>
+                        <span className="text-xs font-bold bg-white px-2 py-0.5 rounded-full text-slate-700 shadow-sm">{colTasks.length}</span>
+                      </div>
+                      <div className="space-y-2.5 flex-1">
+                        {colTasks.map(t => {
+                          const member = team.find(m => m.id === t.assigneeId);
+                          const prog = broadcasts.find(b => b.id === t.broadcastId);
+                          const gcalUrl = buildGoogleCalendarUrl({
+                            title: t.title,
+                            startIso: t.airDate,
+                            details: `Channel: ${t.channel}\nProgramme: ${prog?.title || 'N/A'}\n${t.notes || ''}`,
+                            guestEmail: member?.email || '',
+                          });
                           return (
-                            <tr key={b.id} className="hover:bg-slate-50">
-                              <td className="px-4 py-3 whitespace-nowrap font-semibold">
-                                {b.airDate ? new Date(b.airDate).toLocaleDateString('en-LK') : 'TBD'}
-                                <div className="text-[10px] text-slate-500">{formatTimeRange(b)}</div>
-                              </td>
-                              <td className="px-4 py-3 font-bold text-slate-900">{b.title}</td>
-                              <td className="px-4 py-3">
-                                <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${catSt.bg} ${catSt.text} ${catSt.border}`}>
-                                  {catSt.symbol} {catSt.short}
+                            <div key={t.id} className="bg-white rounded-xl p-3 shadow-sm border border-slate-200 space-y-2">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${CHANNEL_COLORS[t.channel] || 'bg-slate-700 text-white'}`}>
+                                  {t.channel}
                                 </span>
-                              </td>
-                              <td className="px-4 py-3 font-semibold">{b.channel}{b.collabChannel ? ` + ${b.collabChannel}` : ''}</td>
-                              <td className="px-4 py-3 text-slate-600">{b.studio || 'TBD'}</td>
-                              <td className="px-4 py-3 text-slate-600">{getMemberName(b.producerId)}</td>
-                              <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
-                                <button onClick={() => setWaModalTask({ ...b, assigneeId: b.producerId })} className="px-2 py-1 rounded bg-emerald-50 text-whatsapp-dark font-bold text-[10px]">WA</button>
-                                {perms.canEditAll && (
-                                  <button onClick={() => { setEditingBroadcast(b); setBroadcastModalOpen(true); }} className="px-2 py-1 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">Edit</button>
-                                )}
-                              </td>
-                            </tr>
+                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${t.priority === 'High' ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
+                                  {t.priority}
+                                </span>
+                              </div>
+                              <h3
+                                onClick={() => { setEditingTask(t); setTaskModalOpen(true); }}
+                                className="font-bold text-xs text-slate-900 cursor-pointer hover:text-indigo-600"
+                              >
+                                {t.title}
+                              </h3>
+                              {prog && <div className="text-[10px] text-indigo-700 font-semibold line-clamp-1">📺 {prog.title}</div>}
+                              <div className="text-[11px] text-slate-500">
+                                <div>👤 {member ? member.name : 'Unassigned'}</div>
+                                <div>🕒 {formatDateTime(t.airDate)}</div>
+                              </div>
+                              <div className="flex items-center justify-between pt-2 border-t border-slate-100 gap-1">
+                                <select
+                                  value={t.status}
+                                  onChange={e => moveTaskStatus(t.id, e.target.value)}
+                                  className="text-[10px] font-semibold border border-slate-300 rounded px-1.5 py-1 bg-slate-50"
+                                >
+                                  {TASK_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                                </select>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    onClick={() => openWAForTask(t)}
+                                    className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold"
+                                  >
+                                    WA
+                                  </button>
+                                  <a
+                                    href={gcalUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold"
+                                  >
+                                    GCal
+                                  </a>
+                                </div>
+                              </div>
+                            </div>
                           );
                         })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                        {colTasks.length === 0 && (
+                          <div className="text-center text-[11px] text-slate-400 py-4 border border-dashed border-slate-300 rounded-xl">
+                            No tasks
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
             {/* TAB 3: PROGRAMMES LINEUP */}
             {activeTab === 'programmes' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {BROADCAST_CATEGORIES.map(cat => {
-                  const list = broadcasts.filter(b => b.category === cat);
-                  const catSt = getCategoryStyle(cat);
-                  return (
-                    <div key={cat} className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className={`px-2 py-0.5 rounded border text-[11px] font-extrabold ${catSt.bg} ${catSt.text} ${catSt.border}`}>
-                          {catSt.symbol} {cat}
-                        </span>
-                        <span className="text-[11px] font-bold text-slate-500">{list.length}</span>
-                      </div>
-                      {list.length === 0 ? (
-                        <p className="text-xs text-slate-400">No programmes scheduled.</p>
-                      ) : list.map(b => (
-                        <div key={b.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1">
-                          <div className="font-bold text-slate-900">{b.title}</div>
-                          <div className="text-[11px] text-slate-600">{b.channel} • {formatTimeRange(b)}</div>
-                          <div className="text-[10px] text-slate-500">Producer: {getMemberName(b.producerId)}</div>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
+              <ProgrammesLineupView
+                broadcasts={broadcasts}
+                categories={categories}
+                tasks={tasks}
+                team={team}
+                onMoveTask={moveTaskStatus}
+                onOpenWA={openWAForTask}
+              />
             )}
 
             {/* TAB 4: TEAM & ROLES */}
@@ -905,35 +886,39 @@
                 team={team}
                 units={units}
                 tasks={tasks}
-                broadcasts={broadcasts}
                 canManage={perms.canManageTeam}
-                onAdd={addTeamMember}
-                onUpdate={updateTeamMember}
-                onDelete={deleteTeamMember}
-                onAddUnit={addUnitName}
+                onSaveMember={saveMember}
+                onDeleteMember={deleteMember}
+                onAddUnit={addUnit}
                 onRenameUnit={renameUnit}
                 onDeleteUnit={deleteUnit}
-                onMoveTask={moveTaskStatus}
-                onOpenWA={(t) => setWaModalTask(t)}
+                onOpenWA={openWAForTask}
+                onSendDirectWA={(m) => setWaModalData({
+                  memberId: m.id,
+                  phone: m.phone || '',
+                  email: m.email || '',
+                  title: `Message to ${m.name}`,
+                  airDate: '',
+                  message: `Hi ${m.name},\nSpecial update from SLRC Digital Media:\n`,
+                })}
               />
             )}
 
             {/* TAB 5: WHATSAPP LOG */}
             {activeTab === 'waLog' && (
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
-                <h2 className="font-extrabold text-sm text-slate-900">WhatsApp Alert Log</h2>
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <h2 className="font-bold text-sm text-slate-900 mb-3">WhatsApp Alert History</h2>
                 {waLogs.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-6 text-center">No WhatsApp alerts logged yet.</p>
+                  <p className="text-xs text-slate-400">No WhatsApp alerts logged yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {waLogs.map(log => (
-                      <div key={log.id} className="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-900">{log.recipientName} ({log.phone})</span>
-                          <span className="text-[10px] text-slate-500">{new Date(log.sentAt).toLocaleString('en-LK')}</span>
+                      <div key={log.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                        <div className="flex justify-between font-semibold text-slate-700">
+                          <span>To: +{log.phone}</span>
+                          <span className="text-slate-400">{formatDateTime(log.sentAt)}</span>
                         </div>
-                        <div className="text-[11px] font-semibold text-indigo-700">{log.taskTitle}</div>
-                        <div className="text-[11px] text-slate-600 whitespace-pre-line">{log.message}</div>
+                        <p className="mt-1 text-slate-600 whitespace-pre-wrap">{log.message}</p>
                       </div>
                     ))}
                   </div>
@@ -943,74 +928,52 @@
           </main>
 
           {/* MODALS */}
-          {taskModalOpen && (
-            <TaskModal
-              task={editingTask}
-              team={team}
-              onClose={() => { setTaskModalOpen(false); setEditingTask(null); }}
-              onSave={saveTask}
-              onDelete={perms.canDelete ? deleteTask : null}
-            />
-          )}
-
           {broadcastModalOpen && (
             <BroadcastModal
               broadcast={editingBroadcast}
               allBroadcasts={broadcasts}
               team={team}
+              categories={categories}
+              onAddCategory={addCategory}
+              onRenameCategory={renameCategory}
+              onDeleteCategory={deleteCategory}
               onClose={() => { setBroadcastModalOpen(false); setEditingBroadcast(null); }}
               onSave={saveBroadcast}
-              onDelete={perms.canDelete ? deleteBroadcast : null}
+              onDelete={perms.canDelete && editingBroadcast && editingBroadcast.id ? deleteBroadcast : null}
             />
           )}
 
-          {selectedDayView && (
-            <DayScheduleModal
-              channel={selectedDayView.channel}
-              dateObj={selectedDayView.dateObj}
-              broadcasts={selectedDayView.broadcasts}
-              canEdit={perms.canEditAll}
-              onClose={() => setSelectedDayView(null)}
-              onScheduleNew={() => {
-                const d = selectedDayView.dateObj;
-                setEditingBroadcast({
-                  title: '',
-                  channel: selectedDayView.channel,
-                  collabChannel: '',
-                  category: 'Live Programme',
-                  airDate: toDatetimeLocal(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18, 0)),
-                  duration: '60 mins',
-                  studio: 'Studio A',
-                  status: 'Scheduled',
-                  producerId: team[0]?.id || 'u1',
-                  notes: '',
-                });
-                setSelectedDayView(null);
-                setBroadcastModalOpen(true);
-              }}
-              onEdit={(b) => { setSelectedDayView(null); setEditingBroadcast(b); setBroadcastModalOpen(true); }}
-              onAlert={(b) => setWaModalTask({ ...b, assigneeId: b.producerId })}
-            />
-          )}
-
-          {waModalTask && (
-            <WhatsAppModal
-              task={waModalTask}
+          {taskModalOpen && (
+            <TaskModal
+              task={editingTask}
+              broadcasts={broadcasts}
               team={team}
-              onClose={() => setWaModalTask(null)}
+              onClose={() => { setTaskModalOpen(false); setEditingTask(null); }}
+              onSave={saveTask}
+              onDelete={perms.canDelete && editingTask ? deleteTask : null}
+              onScheduleFirst={() => { setTaskModalOpen(false); setEditingBroadcast(null); setBroadcastModalOpen(true); }}
+            />
+          )}
+
+          {waModalData && (
+            <WhatsAppModal
+              data={waModalData}
+              team={team}
+              onClose={() => setWaModalData(null)}
               onLog={logWhatsApp}
             />
           )}
 
-          {firebaseModalOpen && (
-            <FirebaseModal
-              currentConfig={firebaseConfigStr}
-              onClose={() => setFirebaseModalOpen(false)}
-              onSave={(cfg) => {
-                setFirebaseConfigStr(cfg);
-                saveLS('slrc_fb_config', cfg);
-                setFirebaseModalOpen(false);
-                showToast(cfg ? 'Connecting to Firebase...' : 'Switched to Local Mode.');
+          {fbModalOpen && (
+            <FirebaseSetupModal
+              initialConfig={fbConfigRaw}
+              status={fbStatus}
+              onClose={() => setFbModalOpen(false)}
+              onSave={(raw) => {
+                localStorage.setItem('slrc_fb_config', raw.trim());
+                setFbConfigRaw(raw.trim());
+                setFbModalOpen(false);
+                showToast(raw.trim() ? 'Connecting to Firebase...' : 'Switched to Local Mode.');
               }}
             />
           )}
@@ -1018,7 +981,7 @@
           {/* TOAST */}
           {toast && (
             <div className={`fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold text-white ${
-              toast.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'
+              toast.type === 'error' ? 'bg-rose-600' : toast.type === 'success' ? 'bg-emerald-600' : 'bg-slate-900'
             }`}>
               {toast.msg}
             </div>
@@ -1027,287 +990,78 @@
       );
     }
 
-    // --- BROADCAST CALENDAR VIEW ---
-    function BroadcastCalendarView({ channelName, monthDate, broadcasts, onChangeMonth, onEdit, onSelectDay }) {
-      const year = monthDate.getFullYear();
-      const month = monthDate.getMonth();
-      const firstDay = new Date(year, month, 1).getDay();
-      const daysInMonth = new Date(year, month + 1, 0).getDate();
-      const monthLabel = monthDate.toLocaleDateString('en-LK', { month: 'long', year: 'numeric' });
+    // --- BROADCAST MODAL ---
+    function BroadcastModal({ broadcast, allBroadcasts = [], team, categories, onAddCategory, onRenameCategory, onDeleteCategory, onClose, onSave, onDelete }) {
+      const producerOptions = useMemo(() => {
+        const heads = team.filter(u => u.isUnitHead || u.role === ROLES.ADMIN || u.role === ROLES.SUPER_ADMIN);
+        return heads.length > 0 ? heads : team;
+      }, [team]);
 
-      const chHeaderColor =
-        channelName === 'Rupavahini' ? 'bg-indigo-600 text-white' :
-        channelName === 'Nethra TV' ? 'bg-amber-600 text-white' :
-        'bg-emerald-600 text-white';
-
-      const cells = [];
-      for (let i = 0; i < firstDay; i++) cells.push(null);
-      for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, month, d));
-
-      return (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className={`px-4 py-3 flex flex-wrap items-center justify-between gap-2 ${chHeaderColor}`}>
-            <div className="flex items-center gap-2.5">
-              <span className="font-extrabold text-sm tracking-tight">{channelName} Calendar</span>
-              <span className="text-[11px] bg-white/20 px-2 py-0.5 rounded-full font-semibold">
-                {broadcasts.length} scheduled
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button onClick={() => onChangeMonth(new Date(year, month - 1, 1))} className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition">← Prev</button>
-              <h3 className="text-xs font-bold min-w-[120px] text-center">{monthLabel}</h3>
-              <button onClick={() => onChangeMonth(new Date(year, month + 1, 1))} className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition">Next →</button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center text-[10px] font-bold text-slate-500 uppercase">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-              <div key={day} className="py-2">{day}</div>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 divide-x divide-y divide-slate-100">
-            {cells.map((dateObj, idx) => {
-              if (!dateObj) return <div key={`empty-${idx}`} className="min-h-[90px] bg-slate-50/50" />;
-              const dayList = broadcasts.filter(b => {
-                if (!b.airDate) return false;
-                const bd = new Date(b.airDate);
-                return bd.getFullYear() === dateObj.getFullYear() && bd.getMonth() === dateObj.getMonth() && bd.getDate() === dateObj.getDate();
-              });
-              return (
-                <div
-                  key={dateObj.toISOString()}
-                  onClick={() => onSelectDay(dateObj, dayList)}
-                  className="min-h-[90px] p-1.5 hover:bg-slate-50 cursor-pointer flex flex-col gap-1"
-                >
-                  <div className="text-[11px] font-bold text-slate-700">{dateObj.getDate()}</div>
-                  <div className="space-y-1">
-                    {dayList.map(b => {
-                      const catSt = getCategoryStyle(b.category);
-                      const rangeStr = formatTimeRange(b);
-                      const isSimulcast = !!b.collabChannel;
-                      return (
-                        <div
-                          key={b.id}
-                          onClick={(e) => { e.stopPropagation(); onEdit(b); }}
-                          className={`p-1.5 rounded-lg border text-[10px] cursor-pointer hover:shadow-sm transition ${catSt.bg} ${catSt.text} ${catSt.border}`}
-                        >
-                          <div className="flex items-center justify-between gap-1 font-bold">
-                            <span className="truncate">{rangeStr}</span>
-                            <span className="text-[8px] font-extrabold px-1 rounded bg-white/75 text-slate-800 shrink-0">
-                              {catSt.symbol}
-                            </span>
-                          </div>
-                          <div className="font-semibold truncate">{b.title}</div>
-                          {isSimulcast && (
-                            <div className="mt-0.5 inline-block px-1 py-0.2 rounded bg-rose-600 text-white text-[9px] font-bold">
-                              Simulcast
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }
-
-    // --- DAY TIME-SLOT MODAL ---
-    function DayScheduleModal({ channel, dateObj, broadcasts, canEdit, onClose, onScheduleNew, onEdit, onAlert }) {
-      const sorted = [...broadcasts].sort((a, b) => new Date(a.airDate) - new Date(b.airDate));
-      const dateLabel = dateObj.toLocaleDateString('en-LK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-
-      return (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl space-y-4 text-xs max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div>
-                <h2 className="font-extrabold text-sm text-slate-900">{channel} — Time-Slot Schedule</h2>
-                <p className="text-[11px] text-slate-500">{dateLabel}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {canEdit && (
-                  <button onClick={onScheduleNew} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">
-                    + Add Slot
-                  </button>
-                )}
-                <button onClick={onClose} className="text-slate-400 hover:text-slate-700 font-bold text-sm px-1">✕</button>
-              </div>
-            </div>
-
-            <div className="overflow-y-auto space-y-2.5 pr-1 flex-1">
-              {sorted.length === 0 ? (
-                <div className="text-center py-10 text-slate-400">
-                  No programmes scheduled on {channel} for this date.
-                </div>
-              ) : sorted.map((b, idx) => {
-                const rangeStr = formatTimeRange(b);
-                const nextB = sorted[idx + 1];
-                let gapMins = 0;
-                if (nextB) {
-                  const endCurr = getBroadcastWindow(b).end;
-                  const startNext = getBroadcastWindow(nextB).start;
-                  gapMins = Math.round((startNext - endCurr) / 60000);
-                }
-                return (
-                  <React.Fragment key={b.id}>
-                    <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-bold text-[11px]">
-                            {rangeStr}
-                          </span>
-                          <span className="text-[10px] font-bold text-slate-500">{b.duration}</span>
-                          {b.collabChannel && (
-                            <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">
-                              Simulcast: {b.channel} + {b.collabChannel}
-                            </span>
-                          )}
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                            b.status === 'On Air' ? 'bg-rose-100 text-rose-700' : 'bg-indigo-50 text-indigo-700'
-                          }`}>{b.status}</span>
-                        </div>
-                        <div className="font-extrabold text-sm text-slate-900">{b.title}</div>
-                        <div className="text-[11px] text-slate-500">{b.studio || 'Studio TBD'} • {b.category}</div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <a href={buildGoogleCalendarUrl(b)} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 font-bold hover:bg-blue-100">+GCal</a>
-                        <button onClick={() => onAlert(b)} className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-whatsapp-dark font-bold hover:bg-emerald-100">WA</button>
-                        {canEdit && (
-                          <button onClick={() => onEdit(b)} className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100">Edit</button>
-                        )}
-                      </div>
-                    </div>
-                    {gapMins > 0 && (
-                      <div className="text-center text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-dashed border-emerald-200 rounded-lg py-1">
-                        Open Time Slot Available: {gapMins} mins
-                      </div>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    // --- BROADCAST SCHEDULE MODAL (WITH OVERLAP BLOCK & TIME ADJUST SUGGESTIONS) ---
-    function BroadcastModal({ broadcast, allBroadcasts = [], team, onClose, onSave, onDelete }) {
       const [form, setForm] = useState(broadcast || {
         title: '',
         channel: 'Rupavahini',
         collabChannel: '',
-        category: 'Live Programme',
-        airDate: '2026-12-23T20:00',
+        category: categories[0] || 'Live Programme',
+        airDate: '2026-12-24T20:00',
         duration: '60 mins',
         studio: 'Studio A',
         status: 'Scheduled',
-        producerId: team[0]?.id || 'u1',
+        producerId: producerOptions[0]?.id || team[0]?.id || '',
         notes: '',
       });
       const [autoTask, setAutoTask] = useState(!broadcast || !broadcast.id);
-      const [overlapInfo, setOverlapInfo] = useState(null);
+      const [manageCatsOpen, setManageCatsOpen] = useState(false);
+      const [newCatName, setNewCatName] = useState('');
+      const [editingCat, setEditingCat] = useState(null);
+      const [editCatValue, setEditCatValue] = useState('');
 
-      // Re-check overlap whenever channel, collabChannel, airDate, or duration changes
-      useEffect(() => {
-        const info = findOverlapAndNeighbors(form, allBroadcasts);
-        setOverlapInfo(info);
-      }, [form.channel, form.collabChannel, form.airDate, form.duration, allBroadcasts]);
-
-      const endTimePreview = form.airDate ? getBroadcastWindow(form).end.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', hour12: true }) : '';
-
-      const handleAdjustToAfterConflict = () => {
-        if (!overlapInfo?.conflict) return;
-        setForm({ ...form, airDate: toDatetimeLocal(overlapInfo.conflict.end) });
-      };
-
-      const handleAdjustToBeforeConflict = () => {
-        if (!overlapInfo?.conflict) return;
-        const mins = parseDurationMins(form.duration);
-        const suggestedStart = new Date(overlapInfo.conflict.start.getTime() - mins * 60000);
-        setForm({ ...form, airDate: toDatetimeLocal(suggestedStart) });
-      };
+      const conflictInfo = useMemo(() => analyzeScheduleConflict(form, allBroadcasts, 15), [form.airDate, form.duration, form.channel, form.id, allBroadcasts]);
 
       const handleSubmit = (e) => {
         e.preventDefault();
         if (!form.title.trim()) return;
-        const info = findOverlapAndNeighbors(form, allBroadcasts);
-        if (info) {
-          setOverlapInfo(info);
-          return; // Block overlapping schedule
-        }
         onSave(form, autoTask);
       };
 
       return (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSubmit} className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-4 text-xs max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="font-extrabold text-sm text-slate-900">{broadcast && broadcast.id ? 'Edit Broadcast' : 'Schedule On-Air'}</h2>
-              <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-40 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-bold text-sm text-slate-900">{broadcast && broadcast.id ? 'Edit Scheduled Programme' : 'Schedule On-Air Programme'}</h2>
+              <button onClick={onClose} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
             </div>
-
-            {overlapInfo && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 space-y-2">
-                <div className="font-extrabold text-xs">⚠ Time Overlap Detected — Cannot Schedule!</div>
-                <div className="text-[11px]">
-                  Conflicts with <strong>{overlapInfo.conflict.b.title}</strong> ({formatTimeRange(overlapInfo.conflict.b)}).
-                </div>
-                <div className="text-[11px] space-y-0.5 text-rose-700">
-                  <div>• Previous programme: {overlapInfo.prev ? `${overlapInfo.prev.b.title} (ends ${overlapInfo.prev.end.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', hour12: true })})` : 'None'}</div>
-                  <div>• Next programme: {overlapInfo.next ? `${overlapInfo.next.b.title} (starts ${overlapInfo.next.start.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', hour12: true })})` : 'None'}</div>
-                </div>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleAdjustToBeforeConflict}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 font-bold hover:bg-rose-100"
-                  >
-                    Adjust Before ({new Date(overlapInfo.conflict.start.getTime() - parseDurationMins(form.duration) * 60000).toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', hour12: true })})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAdjustToAfterConflict}
-                    className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-500"
-                  >
-                    Adjust After ({overlapInfo.conflict.end.toLocaleTimeString('en-LK', { hour: '2-digit', minute: '2-digit', hour12: true })})
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-3">
+            <form onSubmit={handleSubmit} className="p-5 space-y-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-700">Programme / Event Title *</label>
-                <input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" placeholder="e.g., Prime Time News Live" />
+                <label className="font-semibold text-slate-700">Programme / Event Title</label>
+                <input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="e.g., 31st Night Musical Show" className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-700">Primary Channel</label>
                   <select value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                    {BROADCAST_CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
+                    {CHANNELS.map(ch => <option key={ch} value={ch}>{ch}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700">Simulcast / Collaborate With</label>
+                  <label className="font-semibold text-slate-700">Simulcast / Collab</label>
                   <select value={form.collabChannel || ''} onChange={e => setForm({ ...form, collabChannel: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                    <option value="">None (Single Channel)</option>
-                    {BROADCAST_CHANNELS.filter(c => c !== form.channel).map(c => <option key={c} value={c}>{c}</option>)}
+                    <option value="">None</option>
+                    {CHANNELS.filter(c => c !== form.channel).map(ch => <option key={ch} value={ch}>{ch}</option>)}
                   </select>
                 </div>
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-700">Programme Category / Type</label>
+                  <div className="flex items-center justify-between">
+                    <label className="font-semibold text-slate-700">Programme Category / Type</label>
+                    <button type="button" onClick={() => setManageCatsOpen(v => !v)} className="text-[10px] font-bold text-indigo-600 hover:underline">
+                      {manageCatsOpen ? 'Done' : 'Edit / Manage'}
+                    </button>
+                  </div>
                   <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                    {BROADCAST_CATEGORIES.map(c => (
-                      <option key={c} value={c}>{CATEGORY_STYLES[c].symbol} {c}</option>
-                    ))}
+                    {categories.map(c => <option key={c} value={c}>{getCategoryStyle(c).symbol} {c}</option>)}
                   </select>
                 </div>
                 <div>
@@ -1319,186 +1073,253 @@
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="font-semibold text-slate-700">On-Air Start Date & Time</label>
-                <input type="datetime-local" value={form.airDate} onChange={e => setForm({ ...form, airDate: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
-                {endTimePreview && <div className="text-[10px] text-indigo-600 font-bold mt-1">Ends automatically at: {endTimePreview}</div>}
-              </div>
+
+              {manageCatsOpen && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="font-bold text-[11px] text-slate-700">Manage Programme Categories</div>
+                  <div className="flex gap-1.5">
+                    <input value={newCatName} onChange={e => setNewCatName(e.target.value)} placeholder="New category name..." className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-xs" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (newCatName.trim()) {
+                          onAddCategory(newCatName.trim());
+                          setForm(prev => ({ ...prev, category: newCatName.trim() }));
+                          setNewCatName('');
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-[11px]"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                  <div className="max-h-32 overflow-y-auto space-y-1">
+                    {categories.map(c => (
+                      <div key={c} className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded border border-slate-200 text-[11px]">
+                        {editingCat === c ? (
+                          <div className="flex items-center gap-1 flex-1">
+                            <input value={editCatValue} onChange={e => setEditCatValue(e.target.value)} className="flex-1 px-2 py-0.5 border border-indigo-400 rounded text-[11px]" autoFocus />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editCatValue.trim()) {
+                                  onRenameCategory(c, editCatValue.trim());
+                                  if (form.category === c) setForm(prev => ({ ...prev, category: editCatValue.trim() }));
+                                }
+                                setEditingCat(null);
+                              }}
+                              className="px-2 py-0.5 rounded bg-indigo-600 text-white font-bold text-[10px]"
+                            >
+                              Save
+                            </button>
+                            <button type="button" onClick={() => setEditingCat(null)} className="px-1 text-slate-500 font-bold">✕</button>
+                          </div>
+                        ) : (
+                          <>
+                            <span className="font-semibold text-slate-800">{getCategoryStyle(c).symbol} {c}</span>
+                            <div className="flex items-center gap-2">
+                              <button type="button" onClick={() => { setEditingCat(c); setEditCatValue(c); }} className="text-indigo-600 font-bold hover:underline text-[10px]">Edit</button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteCategory(c);
+                                  if (form.category === c) {
+                                    const nextCat = categories.find(x => x !== c) || 'Live Programme';
+                                    setForm(prev => ({ ...prev, category: nextCat }));
+                                  }
+                                }}
+                                className="text-rose-600 font-bold hover:underline text-[10px]"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-700">Duration (mins)</label>
-                  <input value={form.duration} onChange={e => setForm({ ...form, duration: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" placeholder="60 mins" />
+                  <label className="font-semibold text-slate-700">On-Air Date & Time</label>
+                  <input type="datetime-local" value={form.airDate} onChange={e => setForm({ ...form, airDate: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700">Studio / OB Location</label>
-                  <input value={form.studio} onChange={e => setForm({ ...form, studio: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" placeholder="Studio A" />
+                  <label className="font-semibold text-slate-700">Duration</label>
+                  <input value={form.duration} onChange={e => setForm({ ...form, duration: e.target.value })} placeholder="60 mins" className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
                 </div>
               </div>
+
+              {/* PREVIOUS / NEXT PROGRAMME GAP & CONFLICT CHECKER */}
+              {conflictInfo.issues.length > 0 && (
+                <div className="p-3 rounded-xl border border-rose-300 bg-rose-50 space-y-2">
+                  <div className="font-bold text-[11px] text-rose-800 flex items-center gap-1.5">
+                    <span>⚠️ Time Slot Conflict / Insufficient Buffer ({form.channel})</span>
+                  </div>
+                  {conflictInfo.issues.map((iss, idx) => (
+                    <div key={idx} className="flex flex-wrap items-center justify-between gap-2 bg-white p-2 rounded-lg border border-rose-200">
+                      <span className={`text-[11px] font-semibold ${iss.severity === 'error' ? 'text-rose-700' : 'text-amber-700'}`}>
+                        {iss.msg}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForm(prev => ({
+                            ...prev,
+                            ...(iss.suggestedStartIso ? { airDate: iss.suggestedStartIso } : {}),
+                            ...(iss.suggestedDuration ? { duration: iss.suggestedDuration } : {}),
+                          }));
+                        }}
+                        className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10px] shrink-0"
+                      >
+                        Fix: {iss.fixLabel}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div>
-                <label className="font-semibold text-slate-700">Assigned Producer / Lead</label>
+                <label className="font-semibold text-slate-700">Assigned Producer / Unit Head</label>
                 <select value={form.producerId} onChange={e => setForm({ ...form, producerId: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                  {team.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  {producerOptions.map(u => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} {u.isUnitHead ? '★ Unit Head' : ''} ({u.unit || u.role})
+                    </option>
+                  ))}
                 </select>
               </div>
+
               <div>
-                <label className="font-semibold text-slate-700">Notes</label>
-                <textarea rows={2} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
+                <label className="font-semibold text-slate-700">Studio / OB Location</label>
+                <input value={form.studio} onChange={e => setForm({ ...form, studio: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
               </div>
-              {(!broadcast || !broadcast.id) && (
-                <label className="flex items-center gap-2 pt-1 cursor-pointer">
-                  <input type="checkbox" checked={autoTask} onChange={e => setAutoTask(e.target.checked)} className="rounded" />
-                  <span className="font-medium text-slate-700">Auto-create a Digital Media promo task on the Kanban board</span>
+
+              {!broadcast && (
+                <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" checked={autoTask} onChange={e => setAutoTask(e.target.checked)} />
+                  Automatically create a Production Prep task on the Tasks Board
                 </label>
               )}
-            </div>
-            <div className="flex items-center justify-between pt-3 border-t border-slate-200">
-              {broadcast && broadcast.id && onDelete ? (
-                <button type="button" onClick={() => onDelete(broadcast.id)} className="text-rose-600 font-bold hover:underline">Delete</button>
-              ) : <span />}
-              <div className="flex gap-2">
-                <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-100 font-bold text-slate-700">Cancel</button>
-                <button
-                  type="submit"
-                  disabled={!!overlapInfo}
-                  className={`px-4 py-2 rounded-lg font-bold text-white transition ${
-                    overlapInfo ? 'bg-slate-400 cursor-not-allowed' : 'bg-rose-600 hover:bg-rose-500'
-                  }`}
-                >
-                  Save Broadcast
-                </button>
+
+              <div className="flex items-center justify-between pt-3 border-t border-slate-200">
+                {onDelete ? (
+                  <button type="button" onClick={() => onDelete(broadcast.id)} className="px-3 py-2 rounded-lg text-rose-600 font-bold hover:bg-rose-50">
+                    Delete
+                  </button>
+                ) : <span />}
+                <div className="flex gap-2">
+                  <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-300 font-semibold">Cancel</button>
+                  <button type="submit" className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold">
+                    {broadcast ? 'Save Changes' : 'Schedule Programme'}
+                  </button>
+                </div>
               </div>
-            </div>
-          </form>
-        </div>
-      );
-    }
-
-    // --- WHATSAPP NOTIFICATION MODAL ---
-    function WhatsAppModal({ task, team, onClose, onLog }) {
-      const defaultMember = team.find(u => u.id === task.assigneeId) || team[0] || { name: 'Team Member', whatsapp: '94771234567' };
-      const [selectedMemberId, setSelectedMemberId] = useState(defaultMember.id || '');
-      const selectedMember = team.find(u => u.id === selectedMemberId) || defaultMember;
-      const [phone, setPhone] = useState(selectedMember.whatsapp || '94771234567');
-      const [message, setMessage] = useState(
-        `SLRC Task Alert\n\n` +
-        `Title: ${task.title}\n` +
-        `Channel: ${task.channel}\n` +
-        `Air Date: ${task.airDate ? new Date(task.airDate).toLocaleString('en-LK') : 'TBD'}\n` +
-        `Priority: ${task.priority || 'High'}\n` +
-        `Status: ${task.status || 'Scheduled'}\n` +
-        (task.notes ? `Notes: ${task.notes}\n` : '') +
-        `\nPlease confirm once started.`
-      );
-
-      useEffect(() => {
-        const m = team.find(u => u.id === selectedMemberId);
-        if (m && m.whatsapp) setPhone(m.whatsapp);
-      }, [selectedMemberId, team]);
-
-      const cleanPhone = String(phone || '').replace(/\D/g, '');
-      const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
-
-      const handleSend = () => {
-        if (!cleanPhone) return;
-        onLog({ recipientName: selectedMember.name || 'Staff', phone: cleanPhone, message, taskTitle: task.title });
-        window.open(waUrl, '_blank', 'noopener,noreferrer');
-        onClose();
-      };
-
-      return (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-4 text-xs">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="font-extrabold text-sm text-slate-900">Send WhatsApp Notification</h2>
-              <button onClick={onClose} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="font-semibold text-slate-700">Recipient Staff</label>
-                <select value={selectedMemberId} onChange={e => setSelectedMemberId(e.target.value)} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                  {team.map(u => <option key={u.id} value={u.id}>{u.name} ({u.title})</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="font-semibold text-slate-700">WhatsApp Number (94...)</label>
-                <input value={phone} onChange={e => setPhone(e.target.value)} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg font-mono" placeholder="94771234567" />
-              </div>
-            </div>
-            <div>
-              <label className="font-semibold text-slate-700">Message Preview (Editable)</label>
-              <textarea rows={7} value={message} onChange={e => setMessage(e.target.value)} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg font-sans" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-              <button onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-100 font-bold text-slate-700">Cancel</button>
-              <button onClick={handleSend} className="px-4 py-2 rounded-lg bg-whatsapp hover:bg-whatsapp-dark text-white font-bold">
-                Send via WhatsApp
-              </button>
-            </div>
+            </form>
           </div>
         </div>
       );
     }
 
-    // --- TASK CREATE / EDIT MODAL ---
-    function TaskModal({ task, team, onClose, onSave, onDelete }) {
+    // --- TASK MODAL ---
+    function TaskModal({ task, broadcasts, team, onClose, onSave, onDelete, onScheduleFirst }) {
       const [form, setForm] = useState(task || {
+        broadcastId: broadcasts[0]?.id || '',
         title: '',
-        programme: '',
-        channel: 'Rupavahini',
-        airDate: '2026-12-23T10:00',
-        type: 'Video/Promo',
-        priority: 'High',
+        channel: broadcasts[0]?.channel || 'Rupavahini',
+        assigneeId: team[0]?.id || '',
         status: 'To Do',
-        assigneeId: team[0]?.id || 'u1',
+        priority: 'Medium',
+        airDate: broadcasts[0]?.airDate || '2026-12-24T20:00',
         notes: '',
       });
-      const [addToCalendar, setAddToCalendar] = useState(!task || !task.id);
+      const [notifyAfter, setNotifyAfter] = useState(!task);
+
+      const handleProgrammeChange = (bId) => {
+        const bc = broadcasts.find(b => b.id === bId);
+        if (bc) {
+          setForm(prev => ({ ...prev, broadcastId: bId, channel: bc.channel, airDate: bc.airDate }));
+        } else {
+          setForm(prev => ({ ...prev, broadcastId: bId }));
+        }
+      };
+
+      if (broadcasts.length === 0 && !task) {
+        return (
+          <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-40 p-4">
+            <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 text-center space-y-4">
+              <h2 className="font-bold text-base text-slate-900">Schedule a Programme First</h2>
+              <p className="text-xs text-slate-600">
+                Before creating a task, please schedule at least one programme so tasks can be linked to it.
+              </p>
+              <div className="flex justify-center gap-2">
+                <button onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold">Cancel</button>
+                <button onClick={onScheduleFirst} className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">
+                  + Schedule Programme First
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      }
 
       const handleSubmit = (e) => {
         e.preventDefault();
         if (!form.title.trim()) return;
-        onSave(form, addToCalendar);
+        onSave(form, notifyAfter);
       };
 
       return (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSubmit} className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-4 text-xs max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="font-extrabold text-sm text-slate-900">{task && task.id ? 'Edit Task' : 'Create New Task'}</h2>
-              <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-40 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-bold text-sm text-slate-900">{task ? 'Edit Task' : 'Create & Assign New Task'}</h2>
+              <button onClick={onClose} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
             </div>
-
-            <div className="space-y-3">
+            <form onSubmit={handleSubmit} className="p-5 space-y-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-700">Task Title *</label>
-                <input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" placeholder="e.g., Edit Promo Cut for Nuga Sewana" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700">Programme / Event</label>
-                  <input value={form.programme} onChange={e => setForm({ ...form, programme: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" placeholder="e.g., Nuga Sewana" />
+                <div className="flex items-center justify-between">
+                  <label className="font-semibold text-slate-700">1. Select Scheduled Programme</label>
+                  <button type="button" onClick={onScheduleFirst} className="text-[10px] font-bold text-rose-600 hover:underline">
+                    + Add New Programme
+                  </button>
                 </div>
+                <select value={form.broadcastId} onChange={e => handleProgrammeChange(e.target.value)} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
+                  {broadcasts.map(b => (
+                    <option key={b.id} value={b.id}>{b.title} ({b.channel} • {formatDateTime(b.airDate)})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700">2. Assign Staff Member</label>
+                <select value={form.assigneeId} onChange={e => setForm({ ...form, assigneeId: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
+                  {team.map(u => (
+                    <option key={u.id} value={u.id}>{u.name} — {u.title} ({u.unit || 'General'})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700">Task Title</label>
+                <input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="e.g., Edit Promo Teaser" className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-700">Channel</label>
                   <select value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                    {ALL_CHANNELS.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700">Task Type</label>
-                  <select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                    {['Video/Promo', 'Graphics', 'Live Stream Setup', 'Social Media', 'Script/Copy', 'Other'].map(t => <option key={t} value={t}>{t}</option>)}
+                    {CHANNELS.map(ch => <option key={ch} value={ch}>{ch}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700">Priority</label>
-                  <select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                    {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
+                  <label className="font-semibold text-slate-700">Air / Due Date & Time</label>
+                  <input type="datetime-local" value={form.airDate} onChange={e => setForm({ ...form, airDate: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
                 </div>
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-700">Status</label>
@@ -1507,503 +1328,612 @@
                   </select>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700">Assign To</label>
-                  <select value={form.assigneeId} onChange={e => setForm({ ...form, assigneeId: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                    {team.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  <label className="font-semibold text-slate-700">Priority</label>
+                  <select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
+                    <option value="High">High</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Low">Low</option>
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="font-semibold text-slate-700">Air / Due Date & Time</label>
-                <input type="datetime-local" value={form.airDate} onChange={e => setForm({ ...form, airDate: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
-              </div>
+
               <div>
                 <label className="font-semibold text-slate-700">Notes</label>
-                <textarea rows={2} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
+                <textarea rows="2" value={form.notes || ''} onChange={e => setForm({ ...form, notes: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
               </div>
-              {(!task || !task.id) && (
-                <label className="flex items-center gap-2 pt-1 cursor-pointer">
-                  <input type="checkbox" checked={addToCalendar} onChange={e => setAddToCalendar(e.target.checked)} className="rounded" />
-                  <span className="font-medium text-slate-700">Also add this task to the Broadcast Calendar</span>
+
+              {!task && (
+                <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" checked={notifyAfter} onChange={e => setNotifyAfter(e.target.checked)} />
+                  Notify via WhatsApp & Google Calendar after saving
                 </label>
               )}
-            </div>
 
-            <div className="flex items-center justify-between pt-3 border-t border-slate-200">
-              {task && task.id && onDelete ? (
-                <button type="button" onClick={() => onDelete(task.id)} className="text-rose-600 font-bold hover:underline">Delete</button>
-              ) : <span />}
-              <div className="flex gap-2">
-                <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-slate-100 font-bold text-slate-700">Cancel</button>
-                <button type="submit" className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold">Save Task</button>
+              <div className="flex items-center justify-between pt-3 border-t border-slate-200">
+                {onDelete ? (
+                  <button type="button" onClick={() => onDelete(task.id)} className="px-3 py-2 rounded-lg text-rose-600 font-bold hover:bg-rose-50">
+                    Delete
+                  </button>
+                ) : <span />}
+                <div className="flex gap-2">
+                  <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-300 font-semibold">Cancel</button>
+                  <button type="submit" className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold">
+                    {task ? 'Save Changes' : 'Assign Task'}
+                  </button>
+                </div>
               </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       );
     }
 
-    // --- TEAM VIEW (WITH PER-PERSON DUTIES, PROCESS & FINISHED SCHEDULE) ---
-    function TeamView({ team, units = DEFAULT_UNITS, tasks = [], broadcasts = [], canManage, onAdd, onUpdate, onDelete, onAddUnit, onRenameUnit, onDeleteUnit, onMoveTask, onOpenWA }) {
-      const [name, setName] = useState('');
-      const [title, setTitle] = useState('');
-      const [whatsapp, setWhatsapp] = useState('9477');
-      const [role, setRole] = useState(ROLES.STAFF);
-      const [unit, setUnit] = useState(units[0] || DEFAULT_UNITS[0]);
-      const [customUnit, setCustomUnit] = useState('');
-      const [isUnitHead, setIsUnitHead] = useState(false);
-      const [unitFilter, setUnitFilter] = useState('All');
-      const [selectedMemberId, setSelectedMemberId] = useState(team[0]?.id || null);
-      const [editingMember, setEditingMember] = useState(null);
-      const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+    // --- 3 SEPARATE TV CHANNEL CALENDARS VIEW ---
+    function ThreeChannelCalendarView({ broadcasts, selectedChannel, onSelectBroadcast, onAddAtSlot }) {
+      const [currentDate, setCurrentDate] = useState(() => new Date(2026, 11, 1)); // Dec 2026 default to match sample data
+      const [activeDay, setActiveDay] = useState(null); // { channel, day }
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+      const monthName = currentDate.toLocaleString('en-US', { month: 'long', year: 'numeric' });
 
-      // Manage Units state (rename / delete)
-      const [editingUnitName, setEditingUnitName] = useState(null);
-      const [renameUnitValue, setRenameUnitValue] = useState('');
-      const [confirmDeleteUnit, setConfirmDeleteUnit] = useState(null);
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const firstDayOfWeek = new Date(year, month, 1).getDay(); // 0 (Sun) - 6 (Sat)
+      const dayCells = [];
+      for (let i = 0; i < firstDayOfWeek; i++) dayCells.push(null);
+      for (let d = 1; d <= daysInMonth; d++) dayCells.push(d);
 
-      // Collect all saved units + any units assigned to existing members
-      const allUnits = useMemo(() => {
-        const s = new Set([...units, ...team.map(u => u.unit).filter(Boolean)]);
-        return Array.from(s);
-      }, [units, team]);
+      const channelsToShow = CHANNELS.filter(ch => selectedChannel === 'All' || selectedChannel === ch);
 
-      const handleSubmit = (e) => {
-        e.preventDefault();
-        if (!name.trim()) return;
-        const finalUnit = unit === '__NEW__' ? (customUnit.trim() || 'General') : unit;
-        if (unit === '__NEW__' && customUnit.trim() && onAddUnit) {
-          onAddUnit(customUnit.trim());
-        }
-        const payload = { name, title, whatsapp, role, unit: finalUnit, isUnitHead };
-        if (editingMember) {
-          onUpdate({ ...editingMember, ...payload });
-          setEditingMember(null);
-        } else {
-          onAdd(payload);
-        }
-        setName(''); setTitle(''); setWhatsapp('9477'); setRole(ROLES.STAFF);
-        setUnit(allUnits[0] || DEFAULT_UNITS[0]); setCustomUnit(''); setIsUnitHead(false);
+      const changeMonth = (delta) => setCurrentDate(new Date(year, month + delta, 1));
+
+      const getEventsForDay = (channel, day) => {
+        if (!day) return [];
+        return broadcasts
+          .filter(b => {
+            if (b.channel !== channel && b.collabChannel !== channel) return false;
+            if (!b.airDate) return false;
+            const dt = new Date(b.airDate);
+            return dt.getFullYear() === year && dt.getMonth() === month && dt.getDate() === day;
+          })
+          .sort((a, b) => new Date(a.airDate) - new Date(b.airDate));
       };
 
-      const startEdit = (e, u) => {
-        e.stopPropagation();
-        setEditingMember(u);
-        setName(u.name);
-        setTitle(u.title || '');
-        setWhatsapp(u.whatsapp || '9477');
-        setRole(u.role || ROLES.STAFF);
-        setUnit(allUnits.includes(u.unit) ? u.unit : (u.unit || DEFAULT_UNITS[0]));
-        setCustomUnit('');
-        setIsUnitHead(!!u.isUnitHead);
-        setConfirmDeleteId(null);
-      };
-
-      const cancelEdit = () => {
-        setEditingMember(null);
-        setName(''); setTitle(''); setWhatsapp('9477'); setRole(ROLES.STAFF);
-        setUnit(DEFAULT_UNITS[0]); setCustomUnit(''); setIsUnitHead(false);
-      };
-
-      const handleDelete = (e, id) => {
-        e.stopPropagation();
-        onDelete(id);
-        setConfirmDeleteId(null);
-        if (editingMember?.id === id) cancelEdit();
-        if (selectedMemberId === id) setSelectedMemberId(team.find(m => m.id !== id)?.id || null);
-      };
-
-      const visibleTeam = unitFilter === 'All' ? team : team.filter(u => (u.unit || 'General') === unitFilter);
-      const selectedMember = team.find(u => u.id === selectedMemberId) || visibleTeam[0] || team[0];
-      const memberTasks = selectedMember ? tasks.filter(t => t.assigneeId === selectedMember.id) : [];
-      const memberBroadcasts = selectedMember ? broadcasts.filter(b => b.producerId === selectedMember.id) : [];
-
-      // If selected member is a Unit Head, gather their unit staff & assigned tasks
-      const unitStaff = selectedMember?.isUnitHead
-        ? team.filter(u => u.id !== selectedMember.id && (u.unit || '') === (selectedMember.unit || ''))
-        : [];
-      const unitStaffIds = new Set(unitStaff.map(u => u.id));
-      const unitStaffTasks = selectedMember?.isUnitHead
-        ? tasks.filter(t => unitStaffIds.has(t.assigneeId))
-        : [];
-
-      const getStaffName = (id) => (team.find(u => u.id === id) || {}).name || 'Staff';
+      const pad = (n) => String(n).padStart(2, '0');
+      const activeDayEvents = activeDay ? getEventsForDay(activeDay.channel, activeDay.day) : [];
+      const activeDateIso = activeDay ? `${year}-${pad(month + 1)}-${pad(activeDay.day)}` : '';
 
       return (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-extrabold text-sm text-slate-900">Team Directory (Click a member to view duties)</h2>
-                <select
-                  value={unitFilter}
-                  onChange={e => setUnitFilter(e.target.value)}
-                  className="text-xs font-semibold border border-slate-300 rounded-lg px-2.5 py-1 bg-slate-50"
-                >
-                  <option value="All">All Units</option>
-                  {allUnits.map(uName => <option key={uName} value={uName}>{uName}</option>)}
-                </select>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {visibleTeam.map(u => {
-                  const uTasks = tasks.filter(t => t.assigneeId === u.id);
-                  const inProg = uTasks.filter(t => t.status === 'In Progress' || t.status === 'Review').length;
-                  const done = uTasks.filter(t => t.status === 'Completed').length;
-                  const isSelected = selectedMember?.id === u.id;
-                  return (
-                    <div
-                      key={u.id}
-                      onClick={() => setSelectedMemberId(u.id)}
-                      className={`p-3 rounded-xl border cursor-pointer transition ${
-                        isSelected ? 'border-indigo-500 bg-indigo-50/60 ring-2 ring-indigo-200' : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5 flex-wrap">
-                            <span>{u.name}</span>
-                            {u.isUnitHead && (
-                              <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">
-                                ★ Unit Head
-                              </span>
+          {/* Month Navigation Header */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-sm sm:text-base text-slate-900">Monthly Broadcast Calendars — 3 TV Channels</h2>
+              <p className="text-[11px] text-slate-500">Click any date cell to open its <strong>Time Slot Lineup</strong>, check gaps between programmes, or schedule a new slot.</p>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <button onClick={() => changeMonth(-1)} className="px-3 py-1.5 rounded-lg border border-slate-300 font-bold hover:bg-slate-50">◀ Prev</button>
+              <span className="font-bold text-slate-900 min-w-[130px] text-center">{monthName}</span>
+              <button onClick={() => changeMonth(1)} className="px-3 py-1.5 rounded-lg border border-slate-300 font-bold hover:bg-slate-50">Next ▶</button>
+              <button onClick={() => setCurrentDate(new Date())} className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">Today</button>
+            </div>
+          </div>
+
+          {/* 3 Separate Channel Calendars Grid */}
+          <div className={`grid grid-cols-1 ${channelsToShow.length > 1 ? 'xl:grid-cols-3' : ''} gap-4`}>
+            {channelsToShow.map(ch => (
+              <div key={ch} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                <div className={`px-4 py-2.5 font-bold text-sm flex items-center justify-between ${CHANNEL_COLORS[ch]}`}>
+                  <span>{ch}</span>
+                  <span className="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">
+                    {broadcasts.filter(b => b.channel === ch || b.collabChannel === ch).length} total
+                  </span>
+                </div>
+                <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center text-[10px] font-bold text-slate-500 py-1.5">
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <div key={d}>{d}</div>)}
+                </div>
+                <div className="grid grid-cols-7 flex-1 bg-slate-200 gap-px">
+                  {dayCells.map((day, idx) => {
+                    const events = getEventsForDay(ch, day);
+                    const isSelected = activeDay && activeDay.channel === ch && activeDay.day === day;
+                    return (
+                      <div
+                        key={idx}
+                        onClick={() => day && setActiveDay({ channel: ch, day })}
+                        className={`min-h-[78px] p-1 flex flex-col transition ${day ? 'bg-white cursor-pointer hover:bg-indigo-50/40' : 'bg-slate-50/70'} ${isSelected ? 'ring-2 ring-inset ring-indigo-500 bg-indigo-50/50' : ''}`}
+                      >
+                        {day && (
+                          <div className="flex items-center justify-between mb-0.5">
+                            <span className="text-[10px] font-bold text-slate-600">{day}</span>
+                            {events.length > 0 && (
+                              <span className="text-[9px] font-bold text-indigo-600">{events.length}</span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500">{u.title}</div>
-                          <div className="text-[10px] font-semibold text-indigo-600 mt-0.5">Unit: {u.unit || 'General'}</div>
-                        </div>
-                        {canManage && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => startEdit(e, u)}
-                              className="px-2 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-indigo-600 hover:bg-indigo-50"
-                            >
-                              Edit
-                            </button>
-                            {confirmDeleteId === u.id ? (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleDelete(e, u.id)}
-                                  className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-500"
-                                >
-                                  Confirm
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(null); }}
-                                  className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                            ) : (
+                        )}
+                        <div className="space-y-0.5 overflow-y-auto max-h-[60px]">
+                          {events.map(ev => {
+                            const st = getCategoryStyle(ev.category);
+                            return (
                               <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(u.id); }}
-                                className="px-2 py-0.5 rounded bg-white border border-rose-200 text-[10px] font-bold text-rose-600 hover:bg-rose-50"
+                                key={ev.id}
+                                onClick={(e) => { e.stopPropagation(); onSelectBroadcast(ev); }}
+                                title={`${ev.title} (${ev.category})`}
+                                className={`w-full text-left text-[9px] font-bold px-1 py-0.5 rounded border truncate ${st.badge} hover:opacity-80`}
                               >
-                                Delete
+                                {st.symbol} {ev.title}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* DAY TIME SLOT LINEUP PANEL */}
+          {activeDay && (
+            <div className="bg-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden">
+              <div className={`px-4 py-3 flex flex-wrap items-center justify-between gap-2 ${CHANNEL_COLORS[activeDay.channel]}`}>
+                <div>
+                  <h3 className="font-bold text-sm">
+                    ⏱ Time Slot Lineup — {activeDay.channel} • {activeDateIso}
+                  </h3>
+                  <p className="text-[11px] opacity-90">Shows chronological order and gap time between previous & next programmes.</p>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  {onAddAtSlot && (
+                    <button
+                      onClick={() => {
+                        const last = activeDayEvents[activeDayEvents.length - 1];
+                        let nextStart = `${activeDateIso}T09:00`;
+                        if (last && last.airDate) {
+                          const endMs = new Date(last.airDate).getTime() + (parseDurationMins(last.duration) + 15) * 60000;
+                          nextStart = toLocalDatetimeInput(new Date(endMs));
+                        }
+                        onAddAtSlot(activeDay.channel, nextStart);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white text-slate-900 font-bold hover:bg-slate-100"
+                    >
+                      + Schedule in Next Open Slot
+                    </button>
+                  )}
+                  <button onClick={() => setActiveDay(null)} className="px-2.5 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 font-bold">✕</button>
+                </div>
+              </div>
+              <div className="p-4 space-y-2">
+                {activeDayEvents.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-4">
+                    No programmes scheduled on {activeDay.channel} for {activeDateIso}. Click <strong>+ Schedule in Next Open Slot</strong> above to add one.
+                  </p>
+                ) : (
+                  activeDayEvents.map((ev, idx) => {
+                    const start = new Date(ev.airDate);
+                    const dur = parseDurationMins(ev.duration);
+                    const end = new Date(start.getTime() + dur * 60000);
+                    const nextEv = activeDayEvents[idx + 1];
+                    let gapMins = null;
+                    if (nextEv) {
+                      gapMins = Math.round((new Date(nextEv.airDate).getTime() - end.getTime()) / 60000);
+                    }
+                    const st = getCategoryStyle(ev.category);
+                    return (
+                      <React.Fragment key={ev.id}>
+                        <div
+                          onClick={() => onSelectBroadcast(ev)}
+                          className={`p-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:shadow-sm ${st.card}`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="text-xs font-extrabold text-slate-800 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 min-w-[110px] text-center">
+                              {fmtTimeOnly(start)} – {fmtTimeOnly(end)}
+                            </div>
+                            <div>
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${st.badge}`}>{st.symbol} {ev.category}</span>
+                              <div className="font-bold text-sm text-slate-900 mt-0.5">{ev.title}</div>
+                              <div className="text-[11px] text-slate-500">{ev.duration} • {ev.studio}</div>
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-bold text-indigo-600">Edit ✎</span>
+                        </div>
+                        {gapMins !== null && (
+                          <div className={`px-3 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-between ${
+                            gapMins < 0 ? 'bg-rose-100 text-rose-800' : gapMins < 15 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'
+                          }`}>
+                            <span>
+                              {gapMins < 0
+                                ? `⚠️ Overlap of ${Math.abs(gapMins)} mins with next programme`
+                                : gapMins < 15
+                                ? `⚠️ Tight gap: only ${gapMins} min buffer before next programme`
+                                : `✓ ${gapMins} min open gap before next programme`}
+                            </span>
+                            {gapMins >= 30 && onAddAtSlot && (
+                              <button
+                                onClick={() => onAddAtSlot(activeDay.channel, toLocalDatetimeInput(new Date(end.getTime() + 15 * 60000)))}
+                                className="underline font-bold"
+                              >
+                                + Insert Programme
                               </button>
                             )}
                           </div>
                         )}
-                      </div>
-                      <div className="flex items-center justify-between mt-2">
-                        <span className="text-[10px] font-bold bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded">{u.role}</span>
-                        <span className="text-[10px] font-mono text-whatsapp-dark font-bold">{u.whatsapp}</span>
-                      </div>
-                      <div className="flex gap-2 mt-2 pt-2 border-t border-slate-200/70 text-[10px] font-bold">
-                        <span className="text-slate-600">Tasks: {uTasks.length}</span>
-                        <span className="text-amber-600">In Progress: {inProg}</span>
-                        <span className="text-emerald-600">Finished: {done}</span>
-                      </div>
-                    </div>
-                  );
-                })}
+                      </React.Fragment>
+                    );
+                  })
+                )}
               </div>
             </div>
-            {canManage && (
-              <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3 text-xs h-fit">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-extrabold text-sm text-slate-900">
-                    {editingMember ? `Edit: ${editingMember.name}` : 'Add Staff Member'}
-                  </h2>
-                  {editingMember && (
-                    <button type="button" onClick={cancelEdit} className="text-[11px] font-bold text-slate-500 hover:text-slate-800">
-                      Cancel
-                    </button>
+          )}
+        </div>
+      );
+    }
+
+    // --- PROGRAMMES LINEUP VIEW ---
+    function ProgrammesLineupView({ broadcasts, categories, tasks, team, onMoveTask, onOpenWA }) {
+      const [selectedId, setSelectedId] = useState(broadcasts[0]?.id || null);
+      const selected = broadcasts.find(b => b.id === selectedId) || broadcasts[0] || null;
+
+      const linkedTasks = useMemo(() => selected ? tasks.filter(t => t.broadcastId === selected.id) : [], [selected, tasks]);
+      const avgProgress = linkedTasks.length
+        ? Math.round(linkedTasks.reduce((sum, t) => sum + statusToProgress(t.status), 0) / linkedTasks.length)
+        : 0;
+
+      const unitGroups = useMemo(() => {
+        const map = {};
+        linkedTasks.forEach(t => {
+          const m = team.find(u => u.id === t.assigneeId);
+          const unit = m?.unit || 'General';
+          if (!map[unit]) map[unit] = [];
+          map[unit].push({ task: t, member: m });
+        });
+        return Object.entries(map);
+      }, [linkedTasks, team]);
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-1 space-y-3">
+            {categories.map(cat => {
+              const list = broadcasts.filter(b => b.category === cat);
+              if (list.length === 0) return null;
+              const st = getCategoryStyle(cat);
+              return (
+                <div key={cat} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                  <div className={`px-3.5 py-2 text-xs font-bold border-b border-slate-200 ${st.badge}`}>
+                    {st.symbol} {cat} ({list.length})
+                  </div>
+                  <div className="p-2 space-y-1.5">
+                    {list.map(b => (
+                      <button
+                        key={b.id}
+                        onClick={() => setSelectedId(b.id)}
+                        className={`w-full text-left p-2.5 rounded-xl border transition text-xs ${
+                          selected?.id === b.id ? 'bg-indigo-50 border-indigo-400 shadow-sm' : 'bg-white border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="font-bold text-slate-900">{b.title}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{b.channel} • {formatDateTime(b.airDate)}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="lg:col-span-2">
+            {!selected ? (
+              <div className="bg-white rounded-2xl p-8 text-center text-slate-400 text-sm border border-slate-200">
+                Select a programme on the left to inspect its details and assigned units.
+              </div>
+            ) : (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+                  <div>
+                    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${getCategoryStyle(selected.category).badge}`}>
+                      {getCategoryStyle(selected.category).symbol} {selected.category}
+                    </span>
+                    <h2 className="text-lg font-extrabold text-slate-900 mt-2">{selected.title}</h2>
+                    <div className="text-xs text-slate-600 mt-1 space-x-3">
+                      <span>📺 {selected.channel}{selected.collabChannel ? ` + ${selected.collabChannel}` : ''}</span>
+                      <span>🕒 {formatDateTime(selected.airDate)} ({selected.duration})</span>
+                      <span>📍 {selected.studio}</span>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs font-bold text-slate-500">Overall Progress</div>
+                    <div className="text-2xl font-extrabold text-indigo-600">{avgProgress}%</div>
+                  </div>
+                </div>
+
+                <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                  <div className="bg-indigo-600 h-2.5 rounded-full transition-all" style={{ width: `${avgProgress}%` }} />
+                </div>
+
+                <div className="space-y-4">
+                  <h3 className="font-bold text-sm text-slate-900">Unit-Wise Assigned Members & Progress</h3>
+                  {unitGroups.length === 0 ? (
+                    <p className="text-xs text-slate-400">No tasks assigned under this programme yet.</p>
+                  ) : (
+                    unitGroups.map(([unitName, items]) => (
+                      <div key={unitName} className="border border-slate-200 rounded-xl overflow-hidden">
+                        <div className="bg-slate-50 px-3.5 py-2 font-bold text-xs text-slate-700 border-b border-slate-200">
+                          🏢 {unitName} ({items.length})
+                        </div>
+                        <div className="divide-y divide-slate-100">
+                          {items.map(({ task, member }) => {
+                            const pct = statusToProgress(task.status);
+                            return (
+                              <div key={task.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                <div className="min-w-[200px] flex-1">
+                                  <div className="font-bold text-slate-900">{task.title}</div>
+                                  <div className="text-[11px] text-slate-500">👤 {member ? `${member.name} (${member.title})` : 'Unassigned'}</div>
+                                  <div className="w-full bg-slate-100 h-1.5 rounded-full mt-1.5 overflow-hidden">
+                                    <div className={`h-1.5 rounded-full ${pct === 100 ? 'bg-emerald-500' : 'bg-indigo-500'}`} style={{ width: `${pct}%` }} />
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <select
+                                    value={task.status}
+                                    onChange={e => onMoveTask(task.id, e.target.value)}
+                                    className="border border-slate-300 rounded px-2 py-1 text-[11px] font-semibold bg-white"
+                                  >
+                                    {TASK_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                                  </select>
+                                  <button onClick={() => onOpenWA(task)} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold text-[11px]">WA</button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))
                   )}
                 </div>
-                <input required value={name} onChange={e => setName(e.target.value)} placeholder="Full Name" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
-                <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Job Title (e.g., Editor)" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
-                <input value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="WhatsApp (e.g., 94771234567)" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
-                <div>
-                  <label className="font-semibold text-slate-600 text-[11px]">Assign Unit</label>
-                  <select value={unit} onChange={e => setUnit(e.target.value)} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">
-                    {allUnits.map(uName => <option key={uName} value={uName}>{uName}</option>)}
-                    <option value="__NEW__">+ Create New Unit...</option>
-                  </select>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // --- TEAM & UNITS VIEW ---
+    function TeamView({ team, units, tasks, canManage, onSaveMember, onDeleteMember, onAddUnit, onRenameUnit, onDeleteUnit, onOpenWA, onSendDirectWA }) {
+      const [form, setForm] = useState({ name: '', title: '', email: '', phone: '9477', role: ROLES.STAFF, unit: units[0] || 'Digital Media', isUnitHead: false });
+      const [newUnit, setNewUnit] = useState('');
+      const [editingUnit, setEditingUnit] = useState(null);
+      const [editUnitVal, setEditUnitVal] = useState('');
+      const [selectedHeadId, setSelectedHeadId] = useState(null);
+      const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!form.name.trim()) return;
+        onSaveMember(form);
+        setForm({ name: '', title: '', email: '', phone: '9477', role: ROLES.STAFF, unit: units[0] || 'Digital Media', isUnitHead: false });
+      };
+
+      const selectedHead = team.find(m => m.id === selectedHeadId);
+      const headTasks = useMemo(() => {
+        if (!selectedHead) return [];
+        const unitMemberIds = new Set(team.filter(m => m.unit === selectedHead.unit).map(m => m.id));
+        return tasks.filter(t => unitMemberIds.has(t.assigneeId));
+      }, [selectedHead, team, tasks]);
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {team.map(m => (
+                <div key={m.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                        <span>{m.name}</span>
+                        {m.isUnitHead && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">★ Head</span>}
+                      </div>
+                      <div className="text-slate-500">{m.title} • {m.unit}</div>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{m.role}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-600 space-y-0.5">
+                    <div>📞 +{m.phone}</div>
+                    <div>✉️ {m.email || 'No email'}</div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                    <button onClick={() => onSendDirectWA(m)} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold text-[10px]">WA Alert</button>
+                    {m.isUnitHead && (
+                      <button onClick={() => setSelectedHeadId(selectedHeadId === m.id ? null : m.id)} className="px-2.5 py-1 rounded bg-amber-500 text-white font-bold text-[10px]">
+                        {selectedHeadId === m.id ? 'Hide Staff Works' : 'View Unit Works'}
+                      </button>
+                    )}
+                    {canManage && (
+                      <>
+                        <button onClick={() => setForm(m)} className="px-2.5 py-1 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">Edit</button>
+                        {confirmDeleteId === m.id ? (
+                          <button onClick={() => { onDeleteMember(m.id); setConfirmDeleteId(null); }} className="px-2.5 py-1 rounded bg-rose-600 text-white font-bold text-[10px]">Confirm</button>
+                        ) : (
+                          <button onClick={() => setConfirmDeleteId(m.id)} className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 font-bold text-[10px]">Delete</button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
-                {unit === '__NEW__' && (
-                  <input
-                    required
-                    value={customUnit}
-                    onChange={e => setCustomUnit(e.target.value)}
-                    placeholder="Enter New Unit Name"
-                    className="w-full px-3 py-2 border border-indigo-400 rounded-lg bg-indigo-50/40"
-                  />
+              ))}
+            </div>
+
+            {selectedHead && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-xs">
+                <h3 className="font-bold text-amber-900">★ Unit Head View: {selectedHead.name} — {selectedHead.unit} Staff Assigned Works</h3>
+                {headTasks.length === 0 ? (
+                  <p className="text-amber-700">No tasks assigned to members of {selectedHead.unit}.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {headTasks.map(t => {
+                      const assignee = team.find(u => u.id === t.assigneeId);
+                      return (
+                        <div key={t.id} className="bg-white rounded-xl p-2.5 border border-amber-200 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-slate-900">{t.title}</div>
+                            <div className="text-[11px] text-slate-500">Assigned to: {assignee?.name} • {t.status}</div>
+                          </div>
+                          <button onClick={() => onOpenWA(t)} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold text-[10px]">Alert</button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
-                <label className="flex items-center gap-2 cursor-pointer pt-0.5">
-                  <input type="checkbox" checked={isUnitHead} onChange={e => setIsUnitHead(e.target.checked)} className="rounded" />
-                  <span className="font-semibold text-slate-700">Set as Unit Head (manages unit staff)</span>
-                </label>
-                <select value={role} onChange={e => setRole(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg">
-                  {Object.values(ROLES).map(r => <option key={r} value={r}>{r}</option>)}
-                </select>
-                <button type="submit" className={`w-full py-2 rounded-lg text-white font-bold ${editingMember ? 'bg-indigo-600 hover:bg-indigo-500' : 'bg-slate-900 hover:bg-slate-800'}`}>
-                  {editingMember ? 'Save Changes' : 'Add Member'}
-                </button>
-              </form>
+              </div>
             )}
           </div>
 
-          {/* MANAGE UNITS (RENAME OR DELETE) */}
-          {canManage && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-extrabold text-sm text-slate-900">Manage Units (Rename or Delete)</h3>
-                <span className="text-[11px] text-slate-500">{allUnits.length} units</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {allUnits.map(uName => {
-                  const memberCount = team.filter(m => (m.unit || 'General') === uName).length;
-                  const isEditingThis = editingUnitName === uName;
-                  return (
-                    <div key={uName} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
-                      {isEditingThis ? (
-                        <div className="flex items-center gap-1.5 flex-1">
-                          <input
-                            value={renameUnitValue}
-                            onChange={e => setRenameUnitValue(e.target.value)}
-                            className="flex-1 px-2 py-1 border border-indigo-400 rounded bg-white text-xs"
-                            autoFocus
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (renameUnitValue.trim() && onRenameUnit) {
-                                onRenameUnit(uName, renameUnitValue.trim());
-                                if (unitFilter === uName) setUnitFilter(renameUnitValue.trim());
-                              }
-                              setEditingUnitName(null);
-                            }}
-                            className="px-2 py-1 rounded bg-indigo-600 text-white font-bold text-[10px]"
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingUnitName(null)}
-                            className="px-1.5 py-1 rounded bg-slate-200 text-slate-700 font-bold text-[10px]"
-                          >
-                            ✕
-                          </button>
+          {/* RIGHT COLUMN: ADD/EDIT MEMBER & MANAGE UNITS */}
+          <div className="space-y-4">
+            {canManage && (
+              <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5 text-xs">
+                <h3 className="font-bold text-sm text-slate-900">{form.id ? 'Edit Team Member' : 'Add Team Member'}</h3>
+                <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Full Name" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                <input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Job Title" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                <input type="email" value={form.email || ''} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="Email (for Google Calendar)" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                <input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="WhatsApp (e.g. 94771234567)" className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                  <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+                  <option value={ROLES.ADMIN}>Programme Admin</option>
+                  <option value={ROLES.STAFF}>Staff / Editor</option>
+                </select>
+                <select value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                  {units.map(u => <option key={u} value={u}>{u}</option>)}
+                </select>
+                <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" checked={!!form.isUnitHead} onChange={e => setForm({ ...form, isUnitHead: e.target.checked })} />
+                  Mark as Unit Head (★)
+                </label>
+                <div className="flex gap-2 pt-1">
+                  <button type="submit" className="flex-1 py-2 rounded-lg bg-indigo-600 text-white font-bold">{form.id ? 'Save Changes' : 'Add Member'}</button>
+                  {form.id && (
+                    <button type="button" onClick={() => setForm({ name: '', title: '', email: '', phone: '9477', role: ROLES.STAFF, unit: units[0] || 'Digital Media', isUnitHead: false })} className="px-3 py-2 rounded-lg border border-slate-300 font-semibold">Cancel</button>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {canManage && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5 text-xs">
+                <h3 className="font-bold text-sm text-slate-900">Manage Units (Rename or Delete)</h3>
+                <div className="flex gap-1.5">
+                  <input value={newUnit} onChange={e => setNewUnit(e.target.value)} placeholder="New unit name..." className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg" />
+                  <button type="button" onClick={() => { if (newUnit.trim()) { onAddUnit(newUnit); setNewUnit(''); } }} className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">+ Add</button>
+                </div>
+                <div className="space-y-1 max-h-52 overflow-y-auto">
+                  {units.map(u => (
+                    <div key={u} className="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                      {editingUnit === u ? (
+                        <div className="flex items-center gap-1 flex-1">
+                          <input value={editUnitVal} onChange={e => setEditUnitVal(e.target.value)} className="flex-1 px-2 py-0.5 border border-indigo-400 rounded text-xs" autoFocus />
+                          <button onClick={() => { onRenameUnit(u, editUnitVal); setEditingUnit(null); }} className="px-2 py-0.5 rounded bg-indigo-600 text-white font-bold text-[10px]">Save</button>
                         </div>
                       ) : (
                         <>
-                          <div>
-                            <div className="font-bold text-slate-800">{uName}</div>
-                            <div className="text-[10px] text-slate-500">{memberCount} member{memberCount === 1 ? '' : 's'}</div>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => { setEditingUnitName(uName); setRenameUnitValue(uName); setConfirmDeleteUnit(null); }}
-                              className="px-2 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-indigo-600 hover:bg-indigo-50"
-                            >
-                              Rename
-                            </button>
-                            {confirmDeleteUnit === uName ? (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (onDeleteUnit) onDeleteUnit(uName);
-                                    if (unitFilter === uName) setUnitFilter('All');
-                                    setConfirmDeleteUnit(null);
-                                  }}
-                                  className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold"
-                                >
-                                  Confirm
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteUnit(null)}
-                                  className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteUnit(uName)}
-                                className="px-2 py-0.5 rounded bg-white border border-rose-200 text-[10px] font-bold text-rose-600 hover:bg-rose-50"
-                              >
-                                Delete
-                              </button>
-                            )}
+                          <span className="font-semibold text-slate-800">{u}</span>
+                          <div className="flex gap-2">
+                            <button onClick={() => { setEditingUnit(u); setEditUnitVal(u); }} className="text-indigo-600 font-bold hover:underline text-[10px]">Rename</button>
+                            <button onClick={() => onDeleteUnit(u)} className="text-rose-600 font-bold hover:underline text-[10px]">Delete</button>
                           </div>
                         </>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {selectedMember && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
-                <div>
-                  <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                    <span>{selectedMember.name} — Duties & Broadcast Schedule</span>
-                    {selectedMember.isUnitHead && (
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-amber-100 text-amber-800">★ Unit Head ({selectedMember.unit})</span>
-                    )}
-                  </h3>
-                  <p className="text-[11px] text-slate-500">{selectedMember.title} • {selectedMember.unit || 'General'} • {selectedMember.role}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                  <button
-                    onClick={() => onOpenWA({
-                      id: 'msg_' + selectedMember.id,
-                      title: `Special Message / Alert from SLRC`,
-                      channel: selectedMember.unit || 'SLRC',
-                      priority: 'High',
-                      status: 'Notice',
-                      notes: `Hello ${selectedMember.name}, please check the latest schedule/task update.`,
-                      assigneeId: selectedMember.id,
-                    })}
-                    className="px-2.5 py-1 rounded-lg bg-whatsapp hover:bg-whatsapp-dark text-white"
-                  >
-                    ✉ Special Message / Alert
-                  </button>
-                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">To Do: {memberTasks.filter(t => t.status === 'To Do').length}</span>
-                  <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-700">Process: {memberTasks.filter(t => t.status === 'In Progress' || t.status === 'Review').length}</span>
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-700">Finished: {memberTasks.filter(t => t.status === 'Completed').length}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <h4 className="font-bold text-xs text-slate-700 uppercase">Assigned Tasks</h4>
-                  {memberTasks.length === 0 ? (
-                    <p className="text-xs text-slate-400 py-3">No tasks assigned.</p>
-                  ) : memberTasks.map(t => (
-                    <div key={t.id} className="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs flex items-center justify-between gap-2">
-                      <div>
-                        <div className="font-bold text-slate-900">{t.title}</div>
-                        <div className="text-[11px] text-slate-500">{t.channel} • {t.airDate ? new Date(t.airDate).toLocaleString('en-LK') : 'TBD'}</div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <select
-                          value={t.status}
-                          onChange={e => onMoveTask(t.id, e.target.value)}
-                          className="text-[10px] border border-slate-300 rounded px-1.5 py-1 bg-white font-semibold"
-                        >
-                          {TASK_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                        </select>
-                        <button onClick={() => onOpenWA(t)} className="px-2 py-1 rounded bg-whatsapp text-white font-bold text-[10px]">WA</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-2">
-                  <h4 className="font-bold text-xs text-slate-700 uppercase">Assigned On-Air Broadcasts</h4>
-                  {memberBroadcasts.length === 0 ? (
-                    <p className="text-xs text-slate-400 py-3">No broadcasts assigned.</p>
-                  ) : memberBroadcasts.map(b => (
-                    <div key={b.id} className="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900">{b.title}</span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">{b.status}</span>
-                      </div>
-                      <div className="text-[11px] text-slate-600">{b.channel}{b.collabChannel ? ` + ${b.collabChannel}` : ''} • {formatTimeRange(b)}</div>
-                      <div className="text-[10px] text-slate-500">{b.airDate ? new Date(b.airDate).toLocaleDateString('en-LK') : ''} • {b.studio}</div>
-                    </div>
                   ))}
                 </div>
               </div>
+            )}
+          </div>
+        </div>
+      );
+    }
 
-              {/* UNIT HEAD: SHOW STAFF ASSIGNED WORKS & SEND CHANGE ALERT */}
-              {selectedMember.isUnitHead && (
-                <div className="pt-4 border-t border-slate-200 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-extrabold text-xs text-amber-800 uppercase">
-                      ★ {selectedMember.unit} — Staff Assigned Works ({unitStaff.length} staff • {unitStaffTasks.length} tasks)
-                    </h4>
-                  </div>
-                  {unitStaffTasks.length === 0 ? (
-                    <p className="text-xs text-slate-400 py-2">No tasks assigned to staff in the {selectedMember.unit} unit yet.</p>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {unitStaffTasks.map(t => (
-                        <div key={t.id} className="p-3 rounded-lg border border-amber-200 bg-amber-50/60 text-xs flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-bold text-slate-900">{t.title}</div>
-                            <div className="text-[11px] text-slate-600">
-                              Staff: <span className="font-bold text-slate-800">{getStaffName(t.assigneeId)}</span> • {t.channel}
-                            </div>
-                            <div className="text-[10px] text-slate-500">Status: {t.status} • {t.airDate ? new Date(t.airDate).toLocaleString('en-LK') : 'TBD'}</div>
-                          </div>
-                          <button
-                            onClick={() => onOpenWA({
-                              ...t,
-                              notes: `Unit Head (${selectedMember.name}) Alert: Please note changes/updates regarding "${t.title}". ${t.notes || ''}`,
-                            })}
-                            className="px-2.5 py-1.5 rounded-lg bg-whatsapp hover:bg-whatsapp-dark text-white font-bold text-[10px] shrink-0"
-                          >
-                            Alert Staff
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+    // --- WHATSAPP & GOOGLE CALENDAR MODAL ---
+    function WhatsAppModal({ data, team, onClose, onLog }) {
+      const [phone, setPhone] = useState(data.phone || '');
+      const [email, setEmail] = useState(data.email || '');
+      const [message, setMessage] = useState(data.message || '');
+
+      const gcalUrl = buildGoogleCalendarUrl({
+        title: data.title,
+        startIso: data.airDate,
+        details: message,
+        guestEmail: email,
+      });
+
+      const sendWA = (openGcal = false) => {
+        const cleanPhone = phone.replace(/[^\d]/g, '');
+        if (!cleanPhone) return;
+        const fullMsg = `${message}\n\nGoogle Calendar Invite:\n${gcalUrl}`;
+        onLog({ phone: cleanPhone, message: fullMsg });
+        window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(fullMsg)}`, '_blank');
+        if (openGcal) window.open(gcalUrl, '_blank');
+        onClose();
+      };
+
+      return (
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-sm text-slate-900">WhatsApp & Google Calendar Alert</h2>
+              <button onClick={onClose} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
             </div>
-          )}
+            <div>
+              <label className="font-semibold text-slate-700">Recipient</label>
+              <select
+                value={phone}
+                onChange={e => {
+                  setPhone(e.target.value);
+                  const m = team.find(u => u.phone === e.target.value);
+                  if (m) setEmail(m.email || '');
+                }}
+                className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg"
+              >
+                {team.map(m => <option key={m.id} value={m.phone}>{m.name} (+{m.phone})</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700">Email (for Google Calendar Invite)</label>
+              <input value={email} onChange={e => setEmail(e.target.value)} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700">Message</label>
+              <textarea rows="5" value={message} onChange={e => setMessage(e.target.value)} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button onClick={() => sendWA(false)} className="px-3 py-2 rounded-lg bg-emerald-600 text-white font-bold">Send WhatsApp</button>
+              <button onClick={() => sendWA(true)} className="px-3 py-2 rounded-lg bg-indigo-600 text-white font-bold">Send Both (WA + GCal)</button>
+            </div>
+          </div>
         </div>
       );
     }
 
     // --- FIREBASE SETUP MODAL ---
-    function FirebaseModal({ currentConfig, onClose, onSave }) {
-      const [cfg, setCfg] = useState(currentConfig || '');
+    function FirebaseSetupModal({ initialConfig, status, onClose, onSave }) {
+      const [raw, setRaw] = useState(initialConfig);
       return (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-3 text-xs">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="font-extrabold text-sm text-slate-900">Firebase Firestore Cloud Sync</h2>
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-sm text-slate-900">Firebase Cloud Sync Setup</h2>
               <button onClick={onClose} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
             </div>
             <p className="text-slate-600">
-              Paste your Firebase Web App JSON config below to sync tasks and schedules across all devices in real time. Leave empty to stay in Local Mode.
+              Current status: <strong>{status === 'connected' ? '● Live Synced' : status === 'error' ? '● Sync Error (check JSON quotes)' : '○ Local Mode'}</strong>. Paste your Firebase Web App JSON config below (with double quotes around keys and values).
             </p>
             <textarea
-              rows={8}
-              value={cfg}
-              onChange={e => setCfg(e.target.value)}
-              placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}'
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-[11px]"
+              rows="8"
+              value={raw}
+              onChange={e => setRaw(e.target.value)}
+              placeholder='{\n  "apiKey": "...",\n  "authDomain": "...",\n  "projectId": "...",\n  "storageBucket": "...",\n  "messagingSenderId": "...",\n  "appId": "..."\n}'
+              className="w-full font-mono text-[11px] p-3 border border-slate-300 rounded-lg bg-slate-50"
             />
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => onSave('')} className="px-3 py-2 rounded-lg bg-slate-100 font-bold text-slate-700">Use Local Mode</button>
-              <button onClick={() => onSave(cfg.trim())} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Save & Connect</button>
+            <div className="flex justify-between pt-2">
+              <button onClick={() => onSave('')} className="px-3 py-2 rounded-lg border border-slate-300 font-semibold">Use Local Mode</button>
+              <button onClick={() => onSave(raw)} className="px-4 py-2 rounded-lg bg-indigo-600 text-white font-bold">Save & Connect</button>
             </div>
           </div>
         </div>
