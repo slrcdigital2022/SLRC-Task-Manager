@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SLRC Digital Media Unit — Broadcast Task Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            whatsapp: '#25D366',
+            'whatsapp-dark': '#1DA851',
+            studio: '#0F172A',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #F8FAFC; color: #0F172A; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+    @keyframes pulse-urgent {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+      50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+    }
+    .urgent-glow { animation: pulse-urgent 2s infinite; }
+    .toast-enter { animation: slideIn 0.25s ease-out forwards; }
+    @keyframes slideIn {
+      from { transform: translateY(100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    // --- CONSTANTS & INITIAL DATA ---
+    const CHANNELS = [
+      { id: 'All', label: 'All Channels', color: 'bg-slate-800 text-white' },
+      { id: 'Rupavahini', label: 'Rupavahini', color: 'bg-indigo-100 text-indigo-800 border-indigo-200', badge: 'bg-indigo-600' },
+      { id: 'Channel EYE', label: 'Channel EYE', color: 'bg-emerald-100 text-emerald-800 border-emerald-200', badge: 'bg-emerald-600' },
+      { id: 'Nethra TV', label: 'Nethra TV', color: 'bg-amber-100 text-amber-800 border-amber-200', badge: 'bg-amber-600' },
+      { id: 'Roo Tunes', label: 'Roo Tunes', color: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200', badge: 'bg-fuchsia-600' },
+      { id: 'Events/OB', label: 'Events / OB', color: 'bg-rose-100 text-rose-800 border-rose-200', badge: 'bg-rose-600' },
+    ];
+
+    const TASK_TYPES = ['Graphic/Poster', 'Video Promo', 'Live Stream/OBS', 'Caption/Hashtags', 'Audio/Track', 'Upload/EPG'];
+    const PRIORITIES = ['Urgent', 'High', 'Medium', 'Low'];
+    const STATUSES = ['To Do', 'In Progress', 'In Review', 'Completed'];
+
+    const ROLE_PERMISSIONS = {
+      'Super Admin': {
+        label: 'Super Admin / Head of Digital',
+        short: 'Super Admin',
+        color: 'bg-indigo-600 text-white',
+        canCreate: true,
+        canEditAll: true,
+        canDelete: true,
+        canApprove: true,
+        canManageTeam: true,
+        canSendWA: true,
+        description: 'Full access: manage programmes, events, users, roles, delete tasks, approve/close & view logs.'
+      },
+      'Programme Admin': {
+        label: 'Programme Producer / Admin',
+        short: 'Producer / Admin',
+        color: 'bg-amber-500 text-white',
+        canCreate: true,
+        canEditAll: true,
+        canDelete: false,
+        canApprove: true,
+        canManageTeam: false,
+        canSendWA: true,
+        description: 'Create & manage tasks for programmes/events, assign staff, update deadlines & send WhatsApp alerts.'
+      },
+      'Staff': {
+        label: 'Editor / Designer / Staff',
+        short: 'Staff / Editor',
+        color: 'bg-slate-600 text-white',
+        canCreate: false,
+        canEditAll: false,
+        canDelete: false,
+        canApprove: false,
+        canManageTeam: false,
+        canSendWA: true,
+        description: 'View assigned tasks, update status (To Do → In Progress → In Review), and add progress notes.'
+      }
+    };
+
+    const INITIAL_TEAM = [
+      { id: 'u1', name: 'Kasun Perera', role: 'Super Admin', designation: 'Head of Digital Media', channels: ['Rupavahini', 'Channel EYE', 'Nethra TV', 'Roo Tunes', 'Events/OB'], phone: '94771234567', avatar: 'KP' },
+      { id: 'u2', name: 'Nadeesha Silva', role: 'Programme Admin', designation: 'Senior Producer - Rupavahini', channels: ['Rupavahini', 'Events/OB'], phone: '94712345678', avatar: 'NS' },
+      { id: 'u3', name: 'Roshan Fernando', role: 'Programme Admin', designation: 'Sports & EYE Producer', channels: ['Channel EYE', 'Events/OB'], phone: '94763456789', avatar: 'RF' },
+      { id: 'u4', name: 'Tharindu Jayawardena', role: 'Staff', designation: 'Motion Graphics Designer', channels: ['Rupavahini', 'Roo Tunes', 'Events/OB'], phone: '94774567890', avatar: 'TJ' },
+      { id: 'u5', name: 'Dilini Wickramasinghe', role: 'Staff', designation: 'Video Editor & Promo Lead', channels: ['Channel EYE', 'Nethra TV'], phone: '94715678901', avatar: 'DW' },
+      { id: 'u6', name: 'Kavinda Rajapaksa', role: 'Staff', designation: 'OBS / Live Stream Engineer', channels: ['Events/OB', 'Rupavahini', 'Channel EYE'], phone: '94766789012', avatar: 'KR' },
+      { id: 'u7', name: 'Fathima Rizna', role: 'Staff', designation: 'Social Media & Tamil/Sinhala Copy', channels: ['Nethra TV', 'Roo Tunes'], phone: '94777890123', avatar: 'FR' },
+    ];
+
+    const INITIAL_TASKS = [
+      {
+        id: 't1',
+        title: '31st Night Concert — Live OBS Stream Setup & Lower Thirds',
+        programme: '31st Night Musical Show (Delgoda Public Ground)',
+        channel: 'Events/OB',
+        airDate: '2026-12-31T20:00',
+        type: 'Live Stream/OBS',
+        priority: 'Urgent',
+        assigneeId: 'u6',
+        assignedById: 'u1',
+        status: 'In Progress',
+        notes: 'Test dual RTMP backup streams to YouTube & Facebook. Verify sponsor logo bugs (SLT, Mobitel) before 18:30 soundcheck.',
+        checklist: [
+          { id: 'c1', text: 'Configure 1080p60 encoder profile', done: true },
+          { id: 'c2', text: 'Upload countdown slate & lower thirds', done: true },
+          { id: 'c3', text: 'Run 15-min unlisted live test', done: false }
+        ]
+      },
+      {
+        id: 't2',
+        title: 'Artist Lineup Teaser Poster (1:1 & 9:16 Stories)',
+        programme: '31st Night Musical Show (Delgoda Public Ground)',
+        channel: 'Roo Tunes',
+        airDate: '2026-12-23T18:00',
+        type: 'Graphic/Poster',
+        priority: 'Urgent',
+        assigneeId: 'u4',
+        assignedById: 'u2',
+        status: 'In Review',
+        notes: 'Use gold & midnight blue theme. Double check spelling of guest vocalists and venue name: Delgoda Public Ground.',
+        checklist: [
+          { id: 'c1', text: 'Design square IG/FB poster', done: true },
+          { id: 'c2', text: 'Adapt to 9:16 TikTok/Status', done: true },
+          { id: 'c3', text: 'Final approval from Head of Digital', done: false }
+        ]
+      },
+      {
+        id: 't3',
+        title: 'Nuga Sewana Morning Live — Guest Card & Hashtags',
+        programme: 'Nuga Sewana',
+        channel: 'Rupavahini',
+        airDate: '2026-12-24T08:00',
+        type: 'Caption/Hashtags',
+        priority: 'High',
+        assigneeId: 'u7',
+        assignedById: 'u2',
+        status: 'To Do',
+        notes: 'Prepare Sinhala & English YouTube title, description, and Facebook live caption for Thursday Ayurveda segment.',
+        checklist: [
+          { id: 'c1', text: 'Verify guest doctor name & title', done: false },
+          { id: 'c2', text: 'Schedule FB & YT thumbnails', done: false }
+        ]
+      },
+      {
+        id: 't4',
+        title: 'LPL Highlights Package — 60s Vertical Reel',
+        programme: 'Channel EYE Cricket Special / LPL',
+        channel: 'Channel EYE',
+        airDate: '2026-12-23T16:30',
+        type: 'Video Promo',
+        priority: 'Urgent',
+        assigneeId: 'u5',
+        assignedById: 'u3',
+        status: 'In Progress',
+        notes: 'Cut top 3 sixes and winning wicket. Add Roo/EYE scoreboard bug and high-energy audio bed.',
+        checklist: [
+          { id: 'c1', text: 'Ingest clean feed from MCR', done: true },
+          { id: 'c2', text: 'Color grade & add captions', done: false }
+        ]
+      },
+      {
+        id: 't5',
+        title: 'Weekend Tamil Movie Promo Trailer (EPG + Social)',
+        programme: 'Nethra TV Weekend Movie',
+        channel: 'Nethra TV',
+        airDate: '2026-12-26T21:00',
+        type: 'Upload/EPG',
+        priority: 'Medium',
+        assigneeId: 'u5',
+        assignedById: 'u1',
+        status: 'Completed',
+        notes: '30-sec trailer uploaded to EPG server and scheduled on Nethra TV Facebook page for Friday evening.',
+        checklist: [
+          { id: 'c1', text: 'Export H.264 master', done: true },
+          { id: 'c2', text: 'Upload to EPG & social scheduler', done: true }
+        ]
+      },
+      {
+        id: 't6',
+        title: 'Business Magazine — Budget Special Infographic Carousel',
+        programme: 'Business Magazine',
+        channel: 'Rupavahini',
+        airDate: '2026-12-25T19:30',
+        type: 'Graphic/Poster',
+        priority: 'High',
+        assigneeId: 'u4',
+        assignedById: 'u2',
+        status: 'To Do',
+        notes: '5-slide LinkedIn & Facebook carousel highlighting key budget allocations from the News & Budget Special interview.',
+        checklist: [
+          { id: 'c1', text: 'Verify stats with News Desk', done: false },
+          { id: 'c2', text: 'Design 5-slide template', done: false }
+        ]
+      },
+      {
+        id: 't7',
+        title: 'Roo Tunes Acoustic Session — Master Audio Mastering',
+        programme: 'Roo Tunes Acoustic Unplugged',
+        channel: 'Roo Tunes',
+        airDate: '2026-12-28T20:30',
+        type: 'Audio/Track',
+        priority: 'Low',
+        assigneeId: 'u6',
+        assignedById: 'u1',
+        status: 'In Review',
+        notes: 'Normalize loudness to -14 LUFS for YouTube premiere.',
+        checklist: [
+          { id: 'c1', text: 'Remove studio hum on mic 2', done: true },
+          { id: 'c2', text: 'Export WAV & stereo mix', done: true }
+        ]
+      }
+    ];
+
+    const INITIAL_WA_LOGS = [
+      {
+        id: 'wa1',
+        timestamp: '2026-12-23 09:10 AM',
+        taskId: 't1',
+        taskTitle: '31st Night Concert — Live OBS Stream Setup',
+        recipientName: 'Kavinda Rajapaksa',
+        recipientPhone: '94766789012',
+        template: 'Urgent On-Air Reminder',
+        sentBy: 'Kasun Perera (Super Admin)'
+      },
+      {
+        id: 'wa2',
+        timestamp: '2026-12-23 08:45 AM',
+        taskId: 't2',
+        taskTitle: 'Artist Lineup Teaser Poster (1:1 & 9:16)',
+        recipientName: 'Tharindu Jayawardena',
+        recipientPhone: '94774567890',
+        template: 'Review Request',
+        sentBy: 'Nadeesha Silva (Programme Admin)'
+      }
+    ];
+
+    // --- HELPER FUNCTIONS ---
+    const formatDateTime = (iso) => {
+      if (!iso) return 'TBD';
+      const d = new Date(iso);
+      return d.toLocaleString('en-LK', {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
+      });
+    };
+
+    const isToday = (iso) => {
+      if (!iso) return false;
+      const d = new Date(iso);
+      const today = new Date();
+      return d.getDate() === today.getDate() && d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear();
+    };
+
+    const getPriorityBadge = (priority) => {
+      switch (priority) {
+        case 'Urgent': return 'bg-red-100 text-red-700 border-red-200 ring-1 ring-red-500/20';
+        case 'High': return 'bg-amber-100 text-amber-800 border-amber-200';
+        case 'Medium': return 'bg-blue-100 text-blue-700 border-blue-200';
+        default: return 'bg-slate-100 text-slate-600 border-slate-200';
+      }
+    };
+
+    const getChannelStyle = (channel) => {
+      return CHANNELS.find(c => c.id === channel)?.color || 'bg-slate-100 text-slate-700 border-slate-200';
+    };
+
+    const getStatusBadge = (status) => {
+      switch (status) {
+        case 'To Do': return 'bg-slate-100 text-slate-700';
+        case 'In Progress': return 'bg-blue-100 text-blue-700';
+        case 'In Review': return 'bg-amber-100 text-amber-800';
+        case 'Completed': return 'bg-emerald-100 text-emerald-700';
+        default: return 'bg-slate-100 text-slate-700';
+      }
+    };
+
+    // Simple SVG Icons component for crisp rendering without external font flicker
+    const Icon = ({ name, className = "w-4 h-4" }) => {
+      const icons = {
+        tv: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg>,
+        layout: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>,
+        calendar: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>,
+        radio: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>,
+        users: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
+        message: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>,
+        plus: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>,
+        search: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>,
+        shield: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>,
+        clock: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+        check: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>,
+        x: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>,
+        trash: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>,
+        edit: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>,
+        copy: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>,
+        send: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>,
+        alert: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>,
+        menu: <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>,
+      };
+      return icons[name] || null;
+    };
+
+    // --- MAIN APP COMPONENT ---
+    function App() {
+      // Persistent State
+      const [tasks, setTasks] = useState(() => {
+        const saved = localStorage.getItem('slrc_tasks_v1');
+        return saved ? JSON.parse(saved) : INITIAL_TASKS;
+      });
+      const [team, setTeam] = useState(() => {
+        const saved = localStorage.getItem('slrc_team_v1');
+        return saved ? JSON.parse(saved) : INITIAL_TEAM;
+      });
+      const [waLogs, setWaLogs] = useState(() => {
+        const saved = localStorage.getItem('slrc_walogs_v1');
+        return saved ? JSON.parse(saved) : INITIAL_WA_LOGS;
+      });
+
+      // UI & Session State
+      const [activeRole, setActiveRole] = useState('Super Admin');
+      const [activeTab, setActiveTab] = useState('kanban'); // kanban, schedule, programmes, whatsapp, team
+      const [selectedChannel, setSelectedChannel] = useState('All');
+      const [searchQuery, setSearchQuery] = useState('');
+      const [priorityFilter, setPriorityFilter] = useState('All');
+      const [sidebarOpen, setSidebarOpen] = useState(false);
+
+      // Modals & Drawers
+      const [taskModalOpen, setTaskModalOpen] = useState(false);
+      const [editingTask, setEditingTask] = useState(null);
+      const [detailTask, setDetailTask] = useState(null);
+      const [waModalTask, setWaModalTask] = useState(null);
+      const [toast, setToast] = useState(null);
+
+      // Save to localStorage
+      useEffect(() => { localStorage.setItem('slrc_tasks_v1', JSON.stringify(tasks)); }, [tasks]);
+      useEffect(() => { localStorage.setItem('slrc_team_v1', JSON.stringify(team)); }, [team]);
+      useEffect(() => { localStorage.setItem('slrc_walogs_v1', JSON.stringify(waLogs)); }, [waLogs]);
+
+      const perms = ROLE_PERMISSIONS[activeRole];
+
+      const showToast = (msg, type = 'success') => {
+        setToast({ msg, type });
+        setTimeout(() => setToast(null), 3200);
+      };
+
+      const getMember = (id) => team.find(m => m.id === id) || { name: 'Unassigned', phone: '', role: 'Staff', avatar: '??', designation: '' };
+
+      // Filtered Tasks
+      const filteredTasks = useMemo(() => {
+        return tasks.filter(t => {
+          const matchChannel = selectedChannel === 'All' || t.channel === selectedChannel;
+          const matchPriority = priorityFilter === 'All' || t.priority === priorityFilter;
+          const q = searchQuery.toLowerCase();
+          const assigneeName = getMember(t.assigneeId).name.toLowerCase();
+          const matchSearch = !q ||
+            t.title.toLowerCase().includes(q) ||
+            t.programme.toLowerCase().includes(q) ||
+            t.type.toLowerCase().includes(q) ||
+            assigneeName.includes(q);
+          return matchChannel && matchPriority && matchSearch;
+        });
+      }, [tasks, selectedChannel, priorityFilter, searchQuery, team]);
+
+      // KPIs
+      const kpis = useMemo(() => {
+        const active = tasks.filter(t => t.status !== 'Completed').length;
+        const urgent = tasks.filter(t => (t.priority === 'Urgent' || isToday(t.airDate)) && t.status !== 'Completed').length;
+        const inReview = tasks.filter(t => t.status === 'In Review').length;
+        const completed = tasks.filter(t => t.status === 'Completed').length;
+        const uniqueProgrammes = new Set(tasks.map(t => t.programme)).size;
+        return { active, urgent, inReview, completed, uniqueProgrammes };
+      }, [tasks]);
+
+      // Programmes directory aggregation
+      const programmesList = useMemo(() => {
+        const map = {};
+        tasks.forEach(t => {
+          if (!map[t.programme]) {
+            map[t.programme] = { name: t.programme, channel: t.channel, tasks: [], nextAir: t.airDate };
+          }
+          map[t.programme].tasks.push(t);
+          if (new Date(t.airDate) < new Date(map[t.programme].nextAir)) {
+            map[t.programme].nextAir = t.airDate;
+          }
+        });
+        return Object.values(map).sort((a, b) => new Date(a.nextAir) - new Date(b.nextAir));
+      }, [tasks]);
+
+      // Actions
+      const handleSaveTask = (taskData) => {
+        if (editingTask) {
+          setTasks(prev => prev.map(t => t.id === editingTask.id ? { ...t, ...taskData } : t));
+          showToast('Task updated successfully');
+        } else {
+          const newTask = {
+            ...taskData,
+            id: 't' + Date.now(),
+            checklist: taskData.checklist || []
+          };
+          setTasks(prev => [newTask, ...prev]);
+          showToast('New task assigned & saved');
+        }
+        setTaskModalOpen(false);
+        setEditingTask(null);
+      };
+
+      const handleDeleteTask = (id) => {
+        if (!perms.canDelete) return;
+        setTasks(prev => prev.filter(t => t.id !== id));
+        if (detailTask?.id === id) setDetailTask(null);
+        showToast('Task deleted from schedule', 'info');
+      };
+
+      const handleStatusChange = (id, newStatus) => {
+        if (newStatus === 'Completed' && !perms.canApprove) {
+          showToast('Staff can move tasks up to "In Review". Admin approval required to mark Completed.', 'error');
+          return;
+        }
+        setTasks(prev => prev.map(t => t.id === id ? { ...t, status: newStatus } : t));
+        if (detailTask?.id === id) setDetailTask(prev => ({ ...prev, status: newStatus }));
+        showToast(`Status updated to ${newStatus}`);
+      };
+
+      const handleToggleChecklist = (taskId, itemId) => {
+        setTasks(prev => prev.map(t => {
+          if (t.id !== taskId) return t;
+          const updated = (t.checklist || []).map(c => c.id === itemId ? { ...c, done: !c.done } : c);
+          if (detailTask?.id === taskId) setDetailTask({ ...t, checklist: updated });
+          return { ...t, checklist: updated };
+        }));
+      };
+
+      const handleAddTeamMember = (member) => {
+        setTeam(prev => [...prev, { ...member, id: 'u' + Date.now() }]);
+        showToast(`${member.name} added to Digital Media Team`);
+      };
+
+      const handleLogWhatsApp = (task, recipient, templateName) => {
+        const log = {
+          id: 'wa' + Date.now(),
+          timestamp: new Date().toLocaleString('en-LK', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true }),
+          taskId: task.id,
+          taskTitle: task.title,
+          recipientName: recipient.name,
+          recipientPhone: recipient.phone,
+          template: templateName,
+          sentBy: `${activeRole === 'Super Admin' ? 'Kasun Perera' : activeRole === 'Programme Admin' ? 'Nadeesha Silva' : 'Staff Member'} (${activeRole})`
+        };
+        setWaLogs(prev => [log, ...prev]);
+        showToast(`WhatsApp notification logged for ${recipient.name}`);
+      };
+
+      const handleResetDemo = () => {
+        localStorage.removeItem('slrc_tasks_v1');
+        localStorage.removeItem('slrc_team_v1');
+        localStorage.removeItem('slrc_walogs_v1');
+        setTasks(INITIAL_TASKS);
+        setTeam(INITIAL_TEAM);
+        setWaLogs(INITIAL_WA_LOGS);
+        showToast('Demo broadcast data restored');
+      };
+
+      return (
+        <div className="min-h-screen flex bg-slate-50 text-slate-900">
+          {/* Mobile Sidebar Overlay */}
+          {sidebarOpen && (
+            <div className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />
+          )}
+
+          {/* Sidebar */}
+          <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-slate-950 text-slate-300 flex flex-col transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+            {/* Brand */}
+            <div className="p-5 border-b border-slate-800/80 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-rose-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+                  <Icon name="tv" className="w-5 h-5" />
+                </div>
+                <div>
+                  <h1 className="text-white font-bold text-sm leading-tight tracking-wide">SLRC DIGITAL</h1>
+                  <p className="text-[11px] text-slate-400 font-medium">Task & Broadcast Desk</p>
+                </div>
+              </div>
+              <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-slate-400 hover:text-white">
+                <Icon name="x" className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Navigation */}
+            <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+              <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Workspace</p>
+              {[
+                { id: 'kanban', label: 'Task Board (Kanban)', icon: 'layout' },
+                { id: 'schedule', label: 'Broadcast Schedule', icon: 'calendar' },
+                { id: 'programmes', label: 'Programmes & Events', icon: 'radio' },
+              ].map(item => (
+                <button
+                  key={item.id}
+                  onClick={() => { setActiveTab(item.id); setSidebarOpen(false); }}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition ${activeTab === item.id ? 'bg-indigo-600 text-white shadow-sm' : 'hover:bg-slate-800/80 hover:text-white'}`}
+                >
+                  <Icon name={item.icon} className="w-4 h-4" />
+                  {item.label}
+                </button>
+              ))}
+
+              <p className="px-3 pt-5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Admin & Alerts</p>
+              <button
+                onClick={() => { setActiveTab('whatsapp'); setSidebarOpen(false); }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition ${activeTab === 'whatsapp' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800/80 hover:text-white'}`}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon name="message" className="w-4 h-4 text-whatsapp" />
+                  WhatsApp Log
+                </span>
+                <span className="text-[11px] bg-slate-800 text-whatsapp px-2 py-0.5 rounded-full font-semibold">{waLogs.length}</span>
+              </button>
+              <button
+                onClick={() => { setActiveTab('team'); setSidebarOpen(false); }}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition ${activeTab === 'team' ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800/80 hover:text-white'}`}
+              >
+                <Icon name="users" className="w-4 h-4" />
+                Team & Roles
+              </button>
+            </nav>
+
+            {/* Current Role Status Box */}
+            <div className="p-4 m-3 rounded-xl bg-slate-900 border border-slate-800">
+              <div className="flex items-center gap-2 text-xs text-slate-400 mb-1">
+                <Icon name="shield" className="w-3.5 h-3.5 text-indigo-400" />
+                Active Permission Level
+              </div>
+              <div className="text-sm font-semibold text-white">{perms.short}</div>
+              <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{perms.description}</p>
+              <button onClick={handleResetDemo} className="mt-3 w-full text-[11px] py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+                Reset Demo Data
+              </button>
+            </div>
+          </aside>
+
+          {/* Main Content */}
+          <div className="flex-1 flex flex-col min-w-0">
+            {/* Top Bar */}
+            <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 sm:px-6 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-slate-100">
+                    <Icon name="menu" className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 leading-tight">
+                      {activeTab === 'kanban' && 'Digital Media Task Board'}
+                      {activeTab === 'schedule' && 'Broadcast & Event Schedule'}
+                      {activeTab === 'programmes' && 'Programme & Event Directory'}
+                      {activeTab === 'whatsapp' && 'WhatsApp Notification Dispatch Log'}
+                      {activeTab === 'team' && 'Team & Administrator Management'}
+                    </h2>
+                    <p className="text-xs text-slate-500 hidden sm:block">Rupavahini • Channel EYE • Nethra TV • Roo Tunes • Events/OB</p>
+                  </div>
+                </div>
+
+                {/* Role Switcher & Create Button */}
+                <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+                  <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
+                    <span className="text-[10px] font-bold uppercase text-slate-500 px-2 hidden md:inline">Role:</span>
+                    {['Super Admin', 'Programme Admin', 'Staff'].map(role => (
+                      <button
+                        key={role}
+                        onClick={() => { setActiveRole(role); showToast(`Switched view to ${ROLE_PERMISSIONS[role].short}`, 'info'); }}
+                        className={`px-2.5 py-1 rounded-md text-xs font-semibold transition ${activeRole === role ? ROLE_PERMISSIONS[role].color + ' shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                      >
+                        {role === 'Super Admin' ? 'Super Admin' : role === 'Programme Admin' ? 'Producer' : 'Staff'}
+                      </button>
+                    ))}
+                  </div>
+
+                  {perms.canCreate && (
+                    <button
+                      onClick={() => { setEditingTask(null); setTaskModalOpen(true); }}
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition"
+                    >
+                      <Icon name="plus" className="w-4 h-4" />
+                      Assign Task
+                    </button>
+                  )}
+                </div>
+              </div>
+            </header>
+
+            {/* Body */}
+            <main className="flex-1 p-4 sm:p-6 space-y-6 overflow-y-auto">
+              {/* KPI Row */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <p className="text-xs font-medium text-slate-500">Active Tasks</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{kpis.active}</p>
+                  <span className="text-[11px] text-indigo-600 font-medium">In pipeline</span>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-red-200 shadow-sm bg-gradient-to-br from-white to-red-50/40">
+                  <p className="text-xs font-medium text-red-600 flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                    Urgent / On-Air
+                  </p>
+                  <p className="text-2xl font-bold text-red-700 mt-1">{kpis.urgent}</p>
+                  <span className="text-[11px] text-red-600/80 font-medium">Needs immediate action</span>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <p className="text-xs font-medium text-slate-500">In Review</p>
+                  <p className="text-2xl font-bold text-amber-600 mt-1">{kpis.inReview}</p>
+                  <span className="text-[11px] text-amber-600 font-medium">Awaiting approval</span>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <p className="text-xs font-medium text-slate-500">Completed</p>
+                  <p className="text-2xl font-bold text-emerald-600 mt-1">{kpis.completed}</p>
+                  <span className="text-[11px] text-emerald-600 font-medium">Ready / Aired</span>
+                </div>
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm col-span-2 sm:col-span-1">
+                  <p className="text-xs font-medium text-slate-500">Programmes / Events</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{kpis.uniqueProgrammes}</p>
+                  <span className="text-[11px] text-slate-500 font-medium">Active coverage</span>
+                </div>
+              </div>
+
+              {/* Filters (Shown on Kanban, Schedule, Programmes) */}
+              {['kanban', 'schedule', 'programmes'].includes(activeTab) && (
+                <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                  <div className="flex flex-col md:flex-row gap-3 justify-between">
+                    {/* Search */}
+                    <div className="relative flex-1 max-w-md">
+                      <span className="absolute left-3 top-2.5 text-slate-400">
+                        <Icon name="search" className="w-4 h-4" />
+                      </span>
+                      <input
+                        type="text"
+                        placeholder="Search task, programme, or staff..."
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                        className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    {/* Priority Filter */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-slate-500">Priority:</span>
+                      <select
+                        value={priorityFilter}
+                        onChange={e => setPriorityFilter(e.target.value)}
+                        className="text-xs font-medium border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        <option value="All">All Priorities</option>
+                        {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  {/* Channel Chips */}
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
+                    {CHANNELS.map(ch => (
+                      <button
+                        key={ch.id}
+                        onClick={() => setSelectedChannel(ch.id)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition ${selectedChannel === ch.id ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                      >
+                        {ch.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* --- VIEW 1: KANBAN BOARD --- */}
+              {activeTab === 'kanban' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+                  {STATUSES.map(status => {
+                    const colTasks = filteredTasks.filter(t => t.status === status);
+                    return (
+                      <div key={status} className="bg-slate-100/80 rounded-xl p-3 border border-slate-200/80 min-h-[300px]">
+                        <div className="flex items-center justify-between mb-3 px-1">
+                          <div className="flex items-center gap-2">
+                            <span className={`w-2.5 h-2.5 rounded-full ${status === 'To Do' ? 'bg-slate-400' : status === 'In Progress' ? 'bg-blue-500' : status === 'In Review' ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                            <h3 className="text-sm font-bold text-slate-800">{status}</h3>
+                          </div>
+                          <span className="text-xs font-bold bg-white text-slate-600 px-2 py-0.5 rounded-full border border-slate-200">{colTasks.length}</span>
+                        </div>
+
+                        <div className="space-y-3">
+                          {colTasks.map(task => {
+                            const assignee = getMember(task.assigneeId);
+                            const urgent = task.priority === 'Urgent' && task.status !== 'Completed';
+                            return (
+                              <div
+                                key={task.id}
+                                className={`bg-white p-3.5 rounded-xl border transition shadow-sm hover:shadow-md cursor-pointer ${urgent ? 'border-red-300 urgent-glow' : 'border-slate-200'}`}
+                                onClick={() => setDetailTask(task)}
+                              >
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getChannelStyle(task.channel)}`}>
+                                    {task.channel}
+                                  </span>
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getPriorityBadge(task.priority)}`}>
+                                    {task.priority}
+                                  </span>
+                                </div>
+
+                                <h4 className="text-sm font-bold text-slate-900 leading-snug mb-1">{task.title}</h4>
+                                <p className="text-[11px] text-slate-500 font-medium mb-2 truncate">{task.programme}</p>
+
+                                <div className="flex items-center gap-1.5 text-[11px] text-slate-600 mb-3 bg-slate-50 px-2 py-1 rounded-md border border-slate-100">
+                                  <Icon name="clock" className="w-3.5 h-3.5 text-slate-400" />
+                                  <span className="font-medium">{formatDateTime(task.airDate)}</span>
+                                </div>
+
+                                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-bold text-[10px] flex items-center justify-center shrink-0">
+                                      {assignee.avatar}
+                                    </div>
+                                    <span className="text-xs font-medium text-slate-700 truncate">{assignee.name.split(' ')[0]}</span>
+                                  </div>
+
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); setWaModalTask(task); }}
+                                    title="Notify via WhatsApp"
+                                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-whatsapp/10 hover:bg-whatsapp text-whatsapp-dark hover:text-white text-[11px] font-bold transition"
+                                  >
+                                    <Icon name="message" className="w-3.5 h-3.5" />
+                                    WA
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                          {colTasks.length === 0 && (
+                            <div className="text-center py-8 text-xs text-slate-400 border border-dashed border-slate-300 rounded-lg">
+                              No tasks here
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* --- VIEW 2: BROADCAST SCHEDULE TABLE --- */}
+              {activeTab === 'schedule' && (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 font-bold">
+                          <th className="py-3 px-4">Air Date / Time</th>
+                          <th className="py-3 px-4">Task & Programme</th>
+                          <th className="py-3 px-4">Channel</th>
+                          <th className="py-3 px-4">Priority</th>
+                          <th className="py-3 px-4">Assigned Staff</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-sm">
+                        {[...filteredTasks].sort((a, b) => new Date(a.airDate) - new Date(b.airDate)).map(task => {
+                          const assignee = getMember(task.assigneeId);
+                          return (
+                            <tr key={task.id} className="hover:bg-slate-50/80 transition">
+                              <td className="py-3 px-4 whitespace-nowrap text-xs font-semibold text-slate-700">
+                                {formatDateTime(task.airDate)}
+                              </td>
+                              <td className="py-3 px-4 cursor-pointer" onClick={() => setDetailTask(task)}>
+                                <div className="font-semibold text-slate-900 hover:text-indigo-600">{task.title}</div>
+                                <div className="text-xs text-slate-500">{task.programme} • <span className="font-medium">{task.type}</span></div>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${getChannelStyle(task.channel)}`}>{task.channel}</span>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${getPriorityBadge(task.priority)}`}>{task.priority}</span>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <div className="flex items-center gap-2">
+                                  <div className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">{assignee.avatar}</div>
+                                  <div>
+                                    <div className="text-xs font-semibold text-slate-800">{assignee.name}</div>
+                                    <div className="text-[10px] text-slate-400">+{assignee.phone}</div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <select
+                                  value={task.status}
+                                  onChange={(e) => handleStatusChange(task.id, e.target.value)}
+                                  className={`text-xs font-semibold px-2 py-1 rounded-lg border-0 focus:ring-2 focus:ring-indigo-500 ${getStatusBadge(task.status)}`}
+                                >
+                                  {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                                </select>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap text-right">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    onClick={() => setWaModalTask(task)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-whatsapp hover:bg-whatsapp-dark text-white text-xs font-semibold transition"
+                                  >
+                                    <Icon name="message" className="w-3.5 h-3.5" />
+                                    Notify
+                                  </button>
+                                  {perms.canDelete && (
+                                    <button onClick={() => handleDeleteTask(task.id)} className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50">
+                                      <Icon name="trash" className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* --- VIEW 3: PROGRAMMES & EVENTS DIRECTORY --- */}
+              {activeTab === 'programmes' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {programmesList.filter(p => selectedChannel === 'All' || p.channel === selectedChannel).map(prog => {
+                    const doneCount = prog.tasks.filter(t => t.status === 'Completed').length;
+                    const pct = Math.round((doneCount / prog.tasks.length) * 100);
+                    return (
+                      <div key={prog.name} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${getChannelStyle(prog.channel)}`}>{prog.channel}</span>
+                            <span className="text-[11px] font-medium text-slate-500">Next: {formatDateTime(prog.nextAir)}</span>
+                          </div>
+                          <h3 className="text-base font-bold text-slate-900 mb-3">{prog.name}</h3>
+                          <div className="space-y-2 mb-4">
+                            {prog.tasks.map(t => (
+                              <div key={t.id} onClick={() => setDetailTask(t)} className="flex items-center justify-between text-xs p-2 rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer">
+                                <span className="truncate font-medium text-slate-700 pr-2">{t.title}</span>
+                                <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${getStatusBadge(t.status)}`}>{t.status}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-xs font-semibold text-slate-600 mb-1">
+                            <span>Readiness</span>
+                            <span>{pct}% ({doneCount}/{prog.tasks.length})</span>
+                          </div>
+                          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                            <div className="h-full bg-indigo-600 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* --- VIEW 4: WHATSAPP DISPATCH LOG --- */}
+              {activeTab === 'whatsapp' && (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-emerald-50/40">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-lg bg-whatsapp text-white flex items-center justify-center">
+                        <Icon name="message" className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">Dispatched WhatsApp Alerts</h3>
+                        <p className="text-xs text-slate-500">Audit trail of job assignments, urgent on-air reminders & review requests.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 font-bold">
+                          <th className="py-3 px-4">Timestamp</th>
+                          <th className="py-3 px-4">Recipient</th>
+                          <th className="py-3 px-4">Template</th>
+                          <th className="py-3 px-4">Task</th>
+                          <th className="py-3 px-4">Dispatched By</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-sm">
+                        {waLogs.map(log => (
+                          <tr key={log.id} className="hover:bg-slate-50">
+                            <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">{log.timestamp}</td>
+                            <td className="py-3 px-4">
+                              <div className="text-xs font-bold text-slate-800">{log.recipientName}</div>
+                              <div className="text-[11px] text-whatsapp-dark font-medium">+{log.recipientPhone}</div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">{log.template}</span>
+                            </td>
+                            <td className="py-3 px-4 text-xs font-medium text-slate-700">{log.taskTitle}</td>
+                            <td className="py-3 px-4 text-xs text-slate-500">{log.sentBy}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* --- VIEW 5: TEAM & ADMIN MANAGEMENT --- */}
+              {activeTab === 'team' && (
+                <TeamPanel
+                  team={team}
+                  canManage={perms.canManageTeam}
+                  onAddMember={handleAddTeamMember}
+                />
+              )}
+            </main>
+          </div>
+
+          {/* --- MODALS & DRAWERS --- */}
+          {taskModalOpen && (
+            <TaskModal
+              task={editingTask}
+              team={team}
+              onClose={() => { setTaskModalOpen(false); setEditingTask(null); }}
+              onSave={handleSaveTask}
+            />
+          )}
+
+          {detailTask && (
+            <TaskDetailDrawer
+              task={detailTask}
+              assignee={getMember(detailTask.assigneeId)}
+              assignedBy={getMember(detailTask.assignedById)}
+              perms={perms}
+              onClose={() => setDetailTask(null)}
+              onStatusChange={handleStatusChange}
+              onToggleChecklist={handleToggleChecklist}
+              onEdit={() => { setEditingTask(detailTask); setDetailTask(null); setTaskModalOpen(true); }}
+              onDelete={() => handleDeleteTask(detailTask.id)}
+              onNotifyWA={() => setWaModalTask(detailTask)}
+            />
+          )}
+
+          {waModalTask && (
+            <WhatsAppModal
+              task={waModalTask}
+              recipient={getMember(waModalTask.assigneeId)}
+              senderRole={activeRole}
+              onClose={() => setWaModalTask(null)}
+              onLogSend={(templateName) => handleLogWhatsApp(waModalTask, getMember(waModalTask.assigneeId), templateName)}
+            />
+          )}
+
+          {/* Toast */}
+          {toast && (
+            <div className={`fixed bottom-5 right-5 z-[100] toast-enter flex items-center gap-2 px-4 py-3 rounded-xl shadow-xl text-sm font-semibold text-white ${toast.type === 'error' ? 'bg-red-600' : toast.type === 'info' ? 'bg-slate-800' : 'bg-emerald-600'}`}>
+              <Icon name={toast.type === 'error' ? 'alert' : 'check'} className="w-4 h-4" />
+              {toast.msg}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // --- CREATE / EDIT TASK MODAL ---
+    function TaskModal({ task, team, onClose, onSave }) {
+      const [form, setForm] = useState({
+        title: task?.title || '',
+        programme: task?.programme || '',
+        channel: task?.channel || 'Rupavahini',
+        airDate: task?.airDate || '2026-12-24T19:00',
+        type: task?.type || 'Graphic/Poster',
+        priority: task?.priority || 'High',
+        assigneeId: task?.assigneeId || team[3]?.id || team[0]?.id,
+        assignedById: task?.assignedById || team[0]?.id,
+        status: task?.status || 'To Do',
+        notes: task?.notes || ''
+      });
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!form.title.trim() || !form.programme.trim()) return;
+        onSave(form);
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <h3 className="text-base font-bold text-slate-900">{task ? 'Edit Broadcast Task' : 'Assign New Task / Event Job'}</h3>
+              <button onClick={onClose} className="text-slate-400 hover:text-slate-700"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+            <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Task Title *</label>
+                <input required type="text" value={form.title} onChange={e => setForm({...form, title: e.target.value})} placeholder="e.g., 31st Night Stage Teaser Reel" className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Programme / Event Name *</label>
+                  <input required type="text" value={form.programme} onChange={e => setForm({...form, programme: e.target.value})} placeholder="e.g., Nuga Sewana" className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Channel / Category</label>
+                  <select value={form.channel} onChange={e => setForm({...form, channel: e.target.value})} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+                    {CHANNELS.filter(c => c.id !== 'All').map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Task Type</label>
+                  <select value={form.type} onChange={e => setForm({...form, type: e.target.value})} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+                    {TASK_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Priority</label>
+                  <select value={form.priority} onChange={e => setForm({...form, priority: e.target.value})} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+                    {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Air / Deadline</label>
+                  <input type="datetime-local" value={form.airDate} onChange={e => setForm({...form, airDate: e.target.value})} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Assign To (WhatsApp Linked)</label>
+                  <select value={form.assigneeId} onChange={e => setForm({...form, assigneeId: e.target.value})} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+                    {team.map(m => <option key={m.id} value={m.id}>{m.name} ({m.designation})</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Assigned By (Admin/Producer)</label>
+                  <select value={form.assignedById} onChange={e => setForm({...form, assignedById: e.target.value})} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+                    {team.filter(m => m.role !== 'Staff').map(m => <option key={m.id} value={m.id}>{m.name} ({m.role})</option>)}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Instructions / Broadcast Notes</label>
+                <textarea rows="3" value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} placeholder="Aspect ratios, sponsor logos, hashtags, EPG notes..." className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+                <button type="submit" className="px-5 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm">
+                  {task ? 'Save Changes' : 'Create & Assign Task'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    // --- TASK DETAIL DRAWER ---
+    function TaskDetailDrawer({ task, assignee, assignedBy, perms, onClose, onStatusChange, onToggleChecklist, onEdit, onDelete, onNotifyWA }) {
+      return (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]">
+          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col">
+            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${getChannelStyle(task.channel)}`}>{task.channel}</span>
+                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${getPriorityBadge(task.priority)}`}>{task.priority}</span>
+              </div>
+              <button onClick={onClose} className="text-slate-400 hover:text-slate-800"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+
+            <div className="flex-1 p-5 overflow-y-auto space-y-5">
+              <div>
+                <p className="text-xs font-semibold text-indigo-600 mb-1">{task.programme}</p>
+                <h3 className="text-lg font-bold text-slate-900 leading-snug">{task.title}</h3>
+              </div>
+
+              {/* Status Selector */}
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-2">Workflow Status</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {STATUSES.map(s => (
+                    <button
+                      key={s}
+                      onClick={() => onStatusChange(task.id, s)}
+                      className={`py-2 px-3 rounded-lg text-xs font-semibold border transition ${task.status === s ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}`}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* WhatsApp CTA */}
+              <button
+                onClick={onNotifyWA}
+                className="w-full py-3 rounded-xl bg-whatsapp hover:bg-whatsapp-dark text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-500/20 transition"
+              >
+                <Icon name="message" className="w-4 h-4" />
+                Notify {assignee.name} via WhatsApp
+              </button>
+
+              {/* Meta */}
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-slate-400 block mb-1">Air / Deadline</span>
+                  <span className="font-bold text-slate-800">{formatDateTime(task.airDate)}</span>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-slate-400 block mb-1">Task Type</span>
+                  <span className="font-bold text-slate-800">{task.type}</span>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-slate-400 block mb-1">Assigned Staff</span>
+                  <span className="font-bold text-slate-800">{assignee.name}</span>
+                  <span className="block text-[10px] text-whatsapp-dark">+{assignee.phone}</span>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-slate-400 block mb-1">Assigned By</span>
+                  <span className="font-bold text-slate-800">{assignedBy.name}</span>
+                </div>
+              </div>
+
+              {/* Notes */}
+              <div>
+                <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Production Notes</h4>
+                <p className="text-sm text-slate-700 bg-amber-50/50 border border-amber-100 p-3 rounded-xl leading-relaxed">
+                  {task.notes || 'No additional instructions provided.'}
+                </p>
+              </div>
+
+              {/* Checklist */}
+              {task.checklist && task.checklist.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Checklist</h4>
+                  <div className="space-y-2">
+                    {task.checklist.map(item => (
+                      <label key={item.id} className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={item.done}
+                          onChange={() => onToggleChecklist(task.id, item.id)}
+                          className="w-4 h-4 accent-indigo-600 rounded"
+                        />
+                        <span className={`text-xs font-medium ${item.done ? 'line-through text-slate-400' : 'text-slate-700'}`}>{item.text}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+              {perms.canEditAll ? (
+                <button onClick={onEdit} className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 px-3 py-2 rounded-lg hover:bg-indigo-50">
+                  <Icon name="edit" className="w-4 h-4" /> Edit Task
+                </button>
+              ) : <span className="text-[11px] text-slate-400">Read-only fields</span>}
+
+              {perms.canDelete && (
+                <button onClick={onDelete} className="flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:text-red-800 px-3 py-2 rounded-lg hover:bg-red-50">
+                  <Icon name="trash" className="w-4 h-4" /> Delete
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // --- WHATSAPP MESSAGE PREVIEW & DISPATCH MODAL ---
+    function WhatsAppModal({ task, recipient, senderRole, onClose, onLogSend }) {
+      const templates = {
+        'Job Assignment': `🎬 *NEW BROADCAST TASK ASSIGNED*\n\n*Task:* ${task.title}\n*Programme/Event:* ${task.programme}\n*Channel:* ${task.channel}\n*Type:* ${task.type}\n*Priority:* ${task.priority}\n*Air/Deadline:* ${formatDateTime(task.airDate)}\n\n*Instructions:* ${task.notes || 'Please check the dashboard.'}\n\nAssigned to: ${recipient.name}\nAssigned by: ${senderRole}\n\n_Please reply to confirm receipt._`,
+        'Urgent On-Air Reminder': `🚨 *URGENT ON-AIR REMINDER*\n\nHi ${recipient.name.split(' ')[0]},\nThis task is approaching broadcast deadline:\n\n*${task.title}*\n📺 ${task.programme} (${task.channel})\n⏰ Deadline: ${formatDateTime(task.airDate)}\n\nPlease share the status/preview link ASAP.\n— ${senderRole}`,
+        'Review Request': `👀 *REVIEW & APPROVAL NEEDED*\n\n*Task:* ${task.title}\n*Channel:* ${task.channel}\n*Current Status:* ${task.status}\n\nPlease upload the draft/final output and update status to *In Review* on the SLRC Digital Task Board.\n— ${senderRole}`,
+        'Status Update / Completed': `✅ *TASK APPROVED & COMPLETED*\n\nGreat work ${recipient.name.split(' ')[0]}! The following task is marked *Completed* and cleared for broadcast:\n\n*${task.title}* (${task.channel})\n— ${senderRole}`
+      };
+
+      const [selectedTemplate, setSelectedTemplate] = useState('Job Assignment');
+      const [message, setMessage] = useState(templates['Job Assignment']);
+      const [copied, setCopied] = useState(false);
+
+      const handleTemplateChange = (tpl) => {
+        setSelectedTemplate(tpl);
+        setMessage(templates[tpl]);
+      };
+
+      const handleCopy = () => {
+        navigator.clipboard.writeText(message);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      };
+
+      const handleSend = () => {
+        const cleanPhone = (recipient.phone || '').replace(/[^0-9]/g, '');
+        const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+        onLogSend(selectedTemplate);
+        window.open(url, '_blank', 'noopener,noreferrer');
+        onClose();
+      };
+
+      return (
+        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 bg-whatsapp text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Icon name="message" className="w-5 h-5" />
+                <div>
+                  <h3 className="text-sm font-bold leading-tight">Notify via WhatsApp</h3>
+                  <p className="text-[11px] opacity-90">To: {recipient.name} (+{recipient.phone})</p>
+                </div>
+              </div>
+              <button onClick={onClose} className="text-white/80 hover:text-white"><Icon name="x" className="w-5 h-5" /></button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-2">Choose Template</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.keys(templates).map(tpl => (
+                    <button
+                      key={tpl}
+                      onClick={() => handleTemplateChange(tpl)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${selectedTemplate === tpl ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`}
+                    >
+                      {tpl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Message Preview (Editable)</label>
+                <textarea
+                  rows="8"
+                  value={message}
+                  onChange={e => setMessage(e.target.value)}
+                  className="w-full p-3 text-xs font-mono bg-[#EFEAE2] border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-whatsapp leading-relaxed"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2">
+                <button
+                  onClick={handleCopy}
+                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                >
+                  <Icon name="copy" className="w-4 h-4" />
+                  {copied ? 'Copied!' : 'Copy Text'}
+                </button>
+                <button
+                  onClick={handleSend}
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-whatsapp hover:bg-whatsapp-dark text-white text-sm font-bold shadow-md transition"
+                >
+                  <Icon name="send" className="w-4 h-4" />
+                  Open & Send in WhatsApp
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // --- TEAM MANAGEMENT PANEL ---
+    function TeamPanel({ team, canManage, onAddMember }) {
+      const [showForm, setShowForm] = useState(false);
+      const [newMember, setNewMember] = useState({ name: '', designation: '', role: 'Staff', phone: '9477', channels: ['Rupavahini'] });
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!newMember.name.trim()) return;
+        const initials = newMember.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+        onAddMember({ ...newMember, avatar: initials });
+        setNewMember({ name: '', designation: '', role: 'Staff', phone: '9477', channels: ['Rupavahini'] });
+        setShowForm(false);
+      };
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Digital Media Unit Directory</h3>
+              <p className="text-xs text-slate-500">WhatsApp numbers use international format (e.g., 9477xxxxxxx) for instant job alerts.</p>
+            </div>
+            {canManage ? (
+              <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">
+                <Icon name="plus" className="w-4 h-4" /> Add Staff Member
+              </button>
+            ) : (
+              <span className="text-xs bg-amber-50 text-amber-700 border border-amber-200 px-3 py-1.5 rounded-lg font-medium">
+                Super Admin required to add staff
+              </span>
+            )}
+          </div>
+
+          {showForm && canManage && (
+            <form onSubmit={handleSubmit} className="bg-white p-4 rounded-xl border border-indigo-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Full Name</label>
+                <input required type="text" value={newMember.name} onChange={e => setNewMember({...newMember, name: e.target.value})} placeholder="e.g., Sahan Dias" className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Designation</label>
+                <input required type="text" value={newMember.designation} onChange={e => setNewMember({...newMember, designation: e.target.value})} placeholder="e.g., Video Editor" className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Admin Role</label>
+                <select value={newMember.role} onChange={e => setNewMember({...newMember, role: e.target.value})} className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+                  <option value="Staff">Staff / Editor</option>
+                  <option value="Programme Admin">Programme Admin</option>
+                  <option value="Super Admin">Super Admin</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">WhatsApp (94...)</label>
+                <input required type="text" value={newMember.phone} onChange={e => setNewMember({...newMember, phone: e.target.value})} placeholder="94771234567" className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg" />
+              </div>
+              <button type="submit" className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700">Save Member</button>
+            </form>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {team.map(m => (
+              <div key={m.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-slate-900 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                  {m.avatar}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-slate-900 truncate">{m.name}</h4>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${ROLE_PERMISSIONS[m.role]?.color || 'bg-slate-200'}`}>{m.role === 'Programme Admin' ? 'Producer' : m.role}</span>
+                  </div>
+                  <p className="text-xs text-slate-500 truncate">{m.designation}</p>
+                  <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-whatsapp-dark">
+                    <Icon name="message" className="w-3.5 h-3.5" />
+                    +{m.phone}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
